@@ -12,13 +12,15 @@ import {
   ChevronDown,
   ChevronUp,
   CalendarCheck2,
-  X,
+  AlertTriangle,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   Aluno,
   Aula,
   BloqueioHorario,
   ConfiguracoesPersonal,
+  DiaSemanaKey,
   FormaPagamento,
   Local,
   StatusAluno,
@@ -35,6 +37,7 @@ import {
 import { calcularDeslocamento } from "@/services/routing";
 import {
   addDays,
+  DIAS_SEMANA_LISTA,
   formatCurrencyInput,
   formatWeekdayShort,
   formatWhatsappMask,
@@ -406,13 +409,34 @@ export function AlunoFormModal({
   const [showAllSugestoes, setShowAllSugestoes] = useState(false);
   const [agendar4Semanas, setAgendar4Semanas] = useState(true);
 
-  // Escolha manual de dia e horário
-  const [manualFormOpen, setManualFormOpen] = useState(false);
-  const [manualDiaIdx, setManualDiaIdx] = useState(0);
-  const [manualHora, setManualHora] = useState("08:00");
-  const [manualSlots, setManualSlots] = useState<HorarioEncaixeOpcao[]>([]);
+  // Alternador Sugestões da Rota | Escolher Manualmente
+  const [scheduleMode, setScheduleMode] = useState<"sugestoes" | "manual">(
+    "sugestoes"
+  );
+  const [manualSelectedDays, setManualSelectedDays] = useState<DiaSemanaKey[]>([
+    "seg",
+    "qua",
+  ]);
+  const [horarioDiferentePorDia, setHorarioDiferentePorDia] = useState(false);
+  const [manualHoraGlobal, setManualHoraGlobal] = useState("07:00");
+  const [manualHorasPorDia, setManualHorasPorDia] = useState<
+    Record<DiaSemanaKey, string>
+  >({
+    seg: "07:00",
+    ter: "07:00",
+    qua: "07:00",
+    qui: "07:00",
+    sex: "07:00",
+    sab: "08:00",
+    dom: "08:00",
+  });
 
   const weekDaysAtual = useMemo(() => getWeekDays(new Date()), []);
+  const weekDayByKey = useMemo(() => {
+    const map = new Map<DiaSemanaKey, Date>();
+    weekDaysAtual.forEach((d) => map.set(getDiaSemanaKey(d), d));
+    return map;
+  }, [weekDaysAtual]);
 
   // Reseta formulário APENAS quando o modal abre ou muda o aluno editado
   // (NÃO depende de `locais`, preservando 100% dos dados ao cadastrar novo local!)
@@ -420,9 +444,11 @@ export function AlunoFormModal({
     if (!open) return;
     setError("");
     setSelectedSlotIds([]);
-    setManualSlots([]);
     setShowAllSugestoes(false);
-    setManualFormOpen(false);
+    setScheduleMode("sugestoes");
+    setManualSelectedDays(["seg", "qua"]);
+    setHorarioDiferentePorDia(false);
+    setManualHoraGlobal("07:00");
     setAgendar4Semanas(true);
 
     if (!aluno) {
@@ -502,22 +528,165 @@ export function AlunoFormModal({
     ? sugestoesEncaixe
     : sugestoesEncaixe.slice(0, 3);
 
-  const todasOpcoes = useMemo(
-    () => [...sugestoesEncaixe, ...manualSlots],
-    [sugestoesEncaixe, manualSlots]
-  );
+  // Dias clicáveis no modo manual: Seg a Sáb (e Dom se ativo na jornada)
+  const diasDisponiveisManual = useMemo(() => {
+    const domAtivo = getJornadaDoDia(configPersonal, "dom").ativo;
+    return DIAS_SEMANA_LISTA.filter((d) => d.key !== "dom" || domAtivo);
+  }, [configPersonal]);
 
-  const slotsSelecionados = useMemo(
-    () => todasOpcoes.filter((s) => selectedSlotIds.includes(s.id)),
-    [todasOpcoes, selectedSlotIds]
-  );
+  // Converte os dias + horários do modo manual em HorarioEncaixeOpcao (estritamente futuros)
+  const manualOpcoesGeradas: HorarioEncaixeOpcao[] = useMemo(() => {
+    const nowMs = Date.now();
+    const orderKeys = DIAS_SEMANA_LISTA.map((d) => d.key);
+    const orderedDays = [...manualSelectedDays].sort(
+      (a, b) => orderKeys.indexOf(a) - orderKeys.indexOf(b)
+    );
+
+    return orderedDays.map((diaKey) => {
+      const baseDay = weekDayByKey.get(diaKey) ?? weekDaysAtual[0];
+      const horaStr = horarioDiferentePorDia
+        ? manualHorasPorDia[diaKey] || manualHoraGlobal
+        : manualHoraGlobal;
+      const [h, m] = horaStr.split(":").map(Number);
+      const startMin =
+        (Number.isFinite(h) ? h : 7) * 60 + (Number.isFinite(m) ? m : 0);
+      const endMin = startMin + 60;
+
+      let dataObj = new Date(baseDay);
+      dataObj.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+      while (dataObj.getTime() <= nowMs) {
+        dataObj = addDays(dataObj, 7);
+      }
+
+      const diaInfo = DIAS_SEMANA_LISTA.find((d) => d.key === diaKey);
+      return {
+        id: `manual-${diaKey}-${minutesToHHMM(startMin)}`,
+        dateKey: toDateKey(dataObj),
+        diaCompleto: diaInfo?.labelCompleto ?? getDiaSemanaCapitalizado(dataObj),
+        diaCurto: diaInfo?.label ?? formatWeekdayShort(dataObj),
+        horaInicio: minutesToHHMM(startMin),
+        horaFim: minutesToHHMM(endMin),
+        dataHoraInicio: dataObj.toISOString(),
+        duracaoMinutos: 60,
+        mesmaAcademia: false,
+        tempoDeslocamentoMin: 0,
+        prioridade: 3,
+        badgeTipo: "neutral",
+        badgeTexto: "Manual",
+        contextoRota: "Escolhido manualmente",
+        usaPino: false,
+        manual: true,
+      };
+    });
+  }, [
+    manualSelectedDays,
+    horarioDiferentePorDia,
+    manualHorasPorDia,
+    manualHoraGlobal,
+    weekDayByKey,
+    weekDaysAtual,
+  ]);
+
+  // Validação inteligente de conflitos no modo manual (aulas, blocosRotina, jornada)
+  const conflitosManuais: string[] = useMemo(() => {
+    if (scheduleMode !== "manual" || manualOpcoesGeradas.length === 0) return [];
+    const alunosMap = new Map(alunosExistentes.map((a) => [a.id, a]));
+    const avisos: string[] = [];
+
+    for (const slot of manualOpcoesGeradas) {
+      const slotDate = new Date(slot.dataHoraInicio);
+      const diaKey = getDiaSemanaKey(slotDate);
+      const startMin = slotDate.getHours() * 60 + slotDate.getMinutes();
+      const endMin = startMin + slot.duracaoMinutos;
+
+      const jornada = getJornadaDoDia(configPersonal, diaKey);
+      if (!jornada.ativo) {
+        avisos.push(
+          `Atenção: ${slot.diaCompleto} está desativado na sua jornada`
+        );
+        continue;
+      }
+      const expInicio = hhmmToMinutes(jornada.inicio);
+      const expFim = hhmmToMinutes(jornada.fim);
+      if (startMin < expInicio || endMin > expFim) {
+        avisos.push(
+          `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} está fora do seu expediente (${jornada.inicio}–${jornada.fim})`
+        );
+      }
+
+      // Blocos de rotina protegidos
+      const rotinas = (configPersonal?.blocosRotina ?? []).filter(
+        (r) => r.ativo && r.diasSemana.includes(diaKey)
+      );
+      for (const r of rotinas) {
+        const rStart = hhmmToMinutes(r.horaInicio);
+        const rEnd = hhmmToMinutes(r.horaFim);
+        if (startMin < rEnd && endMin > rStart) {
+          avisos.push(
+            `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} coincide com seu bloco ${r.titulo}`
+          );
+        }
+      }
+
+      // Aulas já agendadas naquele mesmo dia da semana/data
+      const aulasChoque = aulasExistentes.filter((a) => {
+        if (a.status !== "agendada" && a.status !== "realizada") return false;
+        const aDate = new Date(a.dataHoraInicio);
+        if (
+          isoToDateKey(a.dataHoraInicio) !== slot.dateKey &&
+          getDiaSemanaKey(aDate) !== diaKey
+        ) {
+          return false;
+        }
+        const aStart = aDate.getHours() * 60 + aDate.getMinutes();
+        const aEnd = aStart + a.duracaoMinutos;
+        return startMin < aEnd && endMin > aStart;
+      });
+      if (aulasChoque.length > 0) {
+        const nomeAluno =
+          alunosMap.get(aulasChoque[0].alunoId)?.nome.split(" ")[0] ?? "outro aluno";
+        avisos.push(
+          `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} coincide com aula de ${nomeAluno}`
+        );
+      }
+    }
+
+    return Array.from(new Set(avisos));
+  }, [
+    scheduleMode,
+    manualOpcoesGeradas,
+    configPersonal,
+    aulasExistentes,
+    alunosExistentes,
+  ]);
+
+  const slotsSelecionados = useMemo(() => {
+    if (scheduleMode === "manual") return manualOpcoesGeradas;
+    return sugestoesEncaixe.filter((s) => selectedSlotIds.includes(s.id));
+  }, [scheduleMode, manualOpcoesGeradas, sugestoesEncaixe, selectedSlotIds]);
 
   const resumoHorarioFixo = useMemo(() => {
     if (slotsSelecionados.length === 0) return "";
+    if (
+      scheduleMode === "manual" &&
+      !horarioDiferentePorDia &&
+      manualSelectedDays.length === 5 &&
+      (["seg", "ter", "qua", "qui", "sex"] as DiaSemanaKey[]).every((d) =>
+        manualSelectedDays.includes(d)
+      )
+    ) {
+      return `Seg a Sex • ${manualHoraGlobal}`;
+    }
     const parts = slotsSelecionados.map((s) => `${s.diaCurto} ${s.horaInicio}`);
     if (parts.length === 1) return parts[0];
     return `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}`;
-  }, [slotsSelecionados]);
+  }, [
+    slotsSelecionados,
+    scheduleMode,
+    horarioDiferentePorDia,
+    manualSelectedDays,
+    manualHoraGlobal,
+  ]);
 
   function toggleSlot(slotId: string) {
     setSelectedSlotIds((prev) =>
@@ -527,51 +696,34 @@ export function AlunoFormModal({
     );
   }
 
-  function handleAddManualSlot() {
-    const dia = weekDaysAtual[manualDiaIdx] ?? weekDaysAtual[0];
-    const [h, m] = manualHora.split(":").map(Number);
-    const startMin =
-      (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
-    const endMin = startMin + 60;
-    let dataObj = new Date(dia);
-    dataObj.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
-    // Garante horário estritamente futuro (+7 dias se já passou)
-    while (dataObj.getTime() <= Date.now()) {
-      dataObj = addDays(dataObj, 7);
-    }
+  function handleSelectFrequencia(freq: number) {
+    setFrequenciaSemanal(freq);
+    setSelectedSlotIds([]);
+    setShowAllSugestoes(false);
 
-    const id = `manual-${toDateKey(dataObj)}-${minutesToHHMM(startMin)}`;
-    if (!todasOpcoes.some((o) => o.id === id)) {
-      const novoSlot: HorarioEncaixeOpcao = {
-        id,
-        dateKey: toDateKey(dataObj),
-        diaCompleto: getDiaSemanaCapitalizado(dataObj),
-        diaCurto:
-          formatWeekdayShort(dataObj).charAt(0).toUpperCase() +
-          formatWeekdayShort(dataObj).slice(1),
-        horaInicio: minutesToHHMM(startMin),
-        horaFim: minutesToHHMM(endMin),
-        dataHoraInicio: dataObj.toISOString(),
-        duracaoMinutos: 60,
-        mesmaAcademia: false,
-        tempoDeslocamentoMin: 0,
-        prioridade: 3,
-        badgeTipo: "neutral",
-        badgeTexto: "Horário manual",
-        contextoRota: "Escolhido manualmente por você",
-        usaPino: false,
-        manual: true,
-      };
-      setManualSlots((prev) => [...prev, novoSlot]);
-    }
+    // Pré-seleção inteligente de dias para o modo manual
+    const presets: Record<number, DiaSemanaKey[]> = {
+      1: ["seg"],
+      2: ["seg", "qua"],
+      3: ["seg", "qua", "sex"],
+      4: ["seg", "ter", "qui", "sex"],
+      5: ["seg", "ter", "qua", "qui", "sex"],
+      6: ["seg", "ter", "qua", "qui", "sex", "sab"],
+    };
+    setManualSelectedDays(presets[freq] ?? ["seg", "qua"]);
 
-    setSelectedSlotIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setManualFormOpen(false);
+    // Para 4x, 5x ou 6x sem sugestões suficientes, já abre direto o modo manual
+    if (freq >= 4 && sugestoesEncaixe.length < freq) {
+      setScheduleMode("manual");
+    }
   }
 
-  function handleRemoveManualSlot(slotId: string) {
-    setManualSlots((prev) => prev.filter((s) => s.id !== slotId));
-    setSelectedSlotIds((prev) => prev.filter((id) => id !== slotId));
+  function toggleManualDay(diaKey: DiaSemanaKey) {
+    setManualSelectedDays((prev) =>
+      prev.includes(diaKey)
+        ? prev.filter((d) => d !== diaKey)
+        : [...prev, diaKey]
+    );
   }
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -783,7 +935,6 @@ export function AlunoFormModal({
               onChange={(e) => {
                 setLocalPadraoId(e.target.value);
                 setSelectedSlotIds([]);
-                setManualSlots([]);
               }}
               className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
             >
@@ -930,56 +1081,81 @@ export function AlunoFormModal({
           </div>
 
           {/* =================================================================
-              SEÇÃO: MELHORES HORÁRIOS NA SUA ROTA (somente para novo aluno)
+              SEÇÃO: FREQUÊNCIA E ESCOLHA DE HORÁRIOS (somente para novo aluno)
              ================================================================= */}
           {!aluno && (
             <div className="rounded-2xl bg-canvas p-4 space-y-3.5">
-              {/* 1. Cabeçalho e Frequência Semanal */}
+              {/* 1. Cabeçalho e Frequência Semanal (1x a 6x/sem) */}
               <div className="space-y-2.5">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-emerald-brand shrink-0" />
-                    <h3 className="text-sm font-bold tracking-tight text-ink-primary">
-                      Melhores horários na sua rota
-                    </h3>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="h-4 w-4 text-emerald-brand shrink-0" />
+                      <h3 className="text-sm font-bold tracking-tight text-ink-primary">
+                        Frequência e horários
+                      </h3>
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-secondary">
+                      Escolha quantas vezes na semana e defina os horários
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-ink-secondary">
-                    Baseado na academia escolhida e nos seus intervalos livres
-                  </p>
+
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-brand">
+                    {slotsSelecionados.length} de {frequenciaSemanal}
+                  </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {[1, 2, 3].map((freq) => {
-                      const active = frequenciaSemanal === freq;
-                      return (
-                        <button
-                          key={freq}
-                          type="button"
-                          onClick={() => {
-                            setFrequenciaSemanal(freq);
-                            setSelectedSlotIds([]);
-                            setShowAllSugestoes(false);
-                          }}
-                          className={[
-                            "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-                            active
-                              ? "bg-forest text-white shadow-sm"
-                              : "bg-surface text-ink-secondary hover:bg-mint-soft/70",
-                          ].join(" ")}
-                        >
-                          {freq}x/sem
-                        </button>
-                      );
-                    })}
-                  </div>
+                {/* Pílulas compactas 1x a 6x/sem */}
+                <div className="grid grid-cols-6 gap-1">
+                  {[1, 2, 3, 4, 5, 6].map((freq) => {
+                    const active = frequenciaSemanal === freq;
+                    return (
+                      <button
+                        key={freq}
+                        type="button"
+                        onClick={() => handleSelectFrequencia(freq)}
+                        className={[
+                          "rounded-full py-1.5 text-xs font-semibold tabular-nums transition-colors",
+                          active
+                            ? "bg-forest text-white shadow-sm"
+                            : "bg-surface text-ink-secondary hover:bg-mint-soft/70",
+                        ].join(" ")}
+                      >
+                        {freq}x
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  <span className="text-xs font-semibold tabular-nums text-emerald-brand">
-                    {slotsSelecionados.length} de {frequenciaSemanal}{" "}
-                    {slotsSelecionados.length === 1
-                      ? "selecionado"
-                      : "selecionados"}
-                  </span>
+                {/* 2. Alternador: Sugestões da Rota | Escolher Manualmente */}
+                <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode("sugestoes")}
+                    className={[
+                      "flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors",
+                      scheduleMode === "sugestoes"
+                        ? "bg-forest text-white shadow-sm"
+                        : "text-ink-secondary hover:text-ink-primary",
+                    ].join(" ")}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Sugestões da Rota
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode("manual")}
+                    className={[
+                      "flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors",
+                      scheduleMode === "manual"
+                        ? "bg-forest text-white shadow-sm"
+                        : "text-ink-secondary hover:text-ink-primary",
+                    ].join(" ")}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Escolher Manualmente
+                  </button>
                 </div>
               </div>
 
@@ -988,12 +1164,20 @@ export function AlunoFormModal({
                 <div className="rounded-2xl bg-sand-warm border border-sand-border/80 px-4 py-3 text-xs font-medium text-amber-dark">
                   Selecione a academia acima para ver os encaixes ideais
                 </div>
-              ) : (
+              ) : scheduleMode === "sugestoes" ? (
                 <div className="space-y-2.5">
-                  {/* 2. Cards de Sugestão clicáveis */}
                   {opcoesVisiveis.length === 0 ? (
-                    <div className="rounded-2xl bg-surface p-4 text-center text-xs text-ink-secondary">
-                      Sem horários livres dentro da sua jornada esta semana.
+                    <div className="rounded-2xl bg-surface p-4 text-center space-y-2">
+                      <p className="text-xs text-ink-secondary">
+                        Sem sugestões automáticas disponíveis nesta semana.
+                      </p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setScheduleMode("manual")}
+                      >
+                        Montar horários manualmente
+                      </Button>
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -1013,7 +1197,6 @@ export function AlunoFormModal({
                           >
                             <div className="flex items-start justify-between gap-2.5">
                               <div className="min-w-0 flex-1 space-y-1.5">
-                                {/* Linha 1: Dia + faixa horária + badge */}
                                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                                   <span className="text-[13px] font-bold text-ink-primary tabular-nums">
                                     {slot.diaCompleto} • {slot.horaInicio} –{" "}
@@ -1025,7 +1208,6 @@ export function AlunoFormModal({
                                   </Badge>
                                 </div>
 
-                                {/* Linha 2: Contexto real da rota */}
                                 <p className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
                                   {slot.usaPino ? (
                                     <MapPin className="h-3 w-3 shrink-0 text-emerald-brand" />
@@ -1038,7 +1220,6 @@ export function AlunoFormModal({
                                 </p>
                               </div>
 
-                              {/* Círculo de seleção à direita */}
                               <span
                                 className={[
                                   "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
@@ -1058,45 +1239,6 @@ export function AlunoFormModal({
                     </div>
                   )}
 
-                  {/* Horários manuais adicionados */}
-                  {manualSlots.length > 0 && (
-                    <div className="space-y-2">
-                      {manualSlots.map((slot) => {
-                        const checked = selectedSlotIds.includes(slot.id);
-                        return (
-                          <div
-                            key={slot.id}
-                            className={[
-                              "flex items-center justify-between gap-2 rounded-2xl p-3 border",
-                              checked
-                                ? "bg-mint-soft/60 border-emerald-brand"
-                                : "bg-surface border-slate-200/80",
-                            ].join(" ")}
-                          >
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-ink-primary tabular-nums">
-                                {slot.diaCompleto} • {slot.horaInicio} –{" "}
-                                {slot.horaFim}
-                              </p>
-                              <p className="text-[11px] text-ink-secondary">
-                                {slot.contextoRota}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveManualSlot(slot.id)}
-                              aria-label="Remover horário manual"
-                              className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-amber-dark"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Botão Ver mais horários (expande até 6) */}
                   {sugestoesEncaixe.length > 3 && (
                     <button
                       type="button"
@@ -1116,92 +1258,192 @@ export function AlunoFormModal({
                       )}
                     </button>
                   )}
+                </div>
+              ) : (
+                /* 3. MODO MANUAL RÁPIDO */
+                <div className="space-y-3.5">
+                  {/* Passo 1 — Dias da semana */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-ink-primary">
+                        1. Dias da semana
+                      </span>
+                      <span className="text-[11px] font-semibold tabular-nums text-emerald-brand">
+                        {manualSelectedDays.length} de {frequenciaSemanal} dias
+                        selecionados
+                      </span>
+                    </div>
 
-                  {/* 3. Faixa resumo da seleção em Menta */}
-                  {slotsSelecionados.length > 0 && (
-                    <div className="rounded-2xl bg-mint-soft border border-mint-border/80 p-3.5 space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-forest">
-                        <CalendarCheck2 className="h-4 w-4 shrink-0 text-emerald-brand" />
-                        <span className="tabular-nums">
-                          Horário fixo: {resumoHorarioFixo}
-                        </span>
+                    <div
+                      className={[
+                        "grid gap-1.5",
+                        diasDisponiveisManual.length === 7
+                          ? "grid-cols-7"
+                          : "grid-cols-6",
+                      ].join(" ")}
+                    >
+                      {diasDisponiveisManual.map((d) => {
+                        const active = manualSelectedDays.includes(d.key);
+                        return (
+                          <button
+                            key={d.key}
+                            type="button"
+                            onClick={() => toggleManualDay(d.key)}
+                            className={[
+                              "rounded-xl py-2 text-xs font-semibold transition-colors border",
+                              active
+                                ? "bg-emerald-brand text-white border-emerald-brand shadow-sm"
+                                : "bg-surface text-ink-secondary border-slate-200/80 hover:border-mint-border",
+                            ].join(" ")}
+                          >
+                            {d.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Passo 2 — Definição de Horário (2 modos) */}
+                  {manualSelectedDays.length > 0 && (
+                    <div className="space-y-2.5 rounded-2xl bg-surface p-3.5 border border-slate-200/80">
+                      <span className="text-xs font-semibold text-ink-primary">
+                        2. Horário das aulas
+                      </span>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setHorarioDiferentePorDia(false)}
+                          className={[
+                            "rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors border text-left",
+                            !horarioDiferentePorDia
+                              ? "bg-mint-soft text-emerald-brand border-emerald-brand/40"
+                              : "bg-canvas text-ink-secondary border-transparent",
+                          ].join(" ")}
+                        >
+                          Mesmo horário em todos os dias
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setHorarioDiferentePorDia(true)}
+                          className={[
+                            "rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors border text-left",
+                            horarioDiferentePorDia
+                              ? "bg-mint-soft text-emerald-brand border-emerald-brand/40"
+                              : "bg-canvas text-ink-secondary border-transparent",
+                          ].join(" ")}
+                        >
+                          Horário diferente por dia
+                        </button>
                       </div>
 
-                      <label className="flex cursor-pointer items-center justify-between gap-2.5 pt-2 border-t border-mint-border/70">
-                        <span className="text-[11px] font-medium text-ink-secondary leading-snug">
-                          Já agendar as próximas 4 semanas automaticamente ao
-                          salvar
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={agendar4Semanas}
-                          onChange={(e) => setAgendar4Semanas(e.target.checked)}
-                          className="h-4 w-4 shrink-0 accent-emerald-brand rounded"
-                        />
-                      </label>
+                      {!horarioDiferentePorDia ? (
+                        <div className="flex items-center justify-between gap-3 pt-1">
+                          <span className="text-xs text-ink-secondary">
+                            Horário fixo para os {manualSelectedDays.length}{" "}
+                            {manualSelectedDays.length === 1 ? "dia" : "dias"}:
+                          </span>
+                          <input
+                            type="time"
+                            value={manualHoraGlobal}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setManualHoraGlobal(val);
+                              setManualHorasPorDia((prev) => {
+                                const next = { ...prev };
+                                manualSelectedDays.forEach((k) => {
+                                  next[k] = val;
+                                });
+                                return next;
+                              });
+                            }}
+                            className="rounded-xl bg-canvas px-3 py-2 text-sm font-bold tabular-nums text-forest focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 pt-1">
+                          {manualOpcoesGeradas.map((slot) => {
+                            const diaKey = getDiaSemanaKey(
+                              new Date(slot.dataHoraInicio)
+                            );
+                            return (
+                              <div
+                                key={diaKey}
+                                className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-1.5"
+                              >
+                                <span className="text-xs font-semibold text-ink-primary">
+                                  {slot.diaCompleto}
+                                </span>
+                                <input
+                                  type="time"
+                                  value={
+                                    manualHorasPorDia[diaKey] ||
+                                    manualHoraGlobal
+                                  }
+                                  onChange={(e) =>
+                                    setManualHorasPorDia((prev) => ({
+                                      ...prev,
+                                      [diaKey]: e.target.value,
+                                    }))
+                                  }
+                                  className="rounded-lg bg-surface px-2.5 py-1 text-xs font-bold tabular-nums text-forest focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {/* Link discreto para escolher dia e horário manualmente */}
-                  <div className="pt-0.5">
-                    {!manualFormOpen ? (
-                      <button
-                        type="button"
-                        onClick={() => setManualFormOpen(true)}
-                        className="w-full text-center text-xs font-semibold text-ink-secondary hover:text-emerald-brand transition-colors py-1"
-                      >
-                        + Escolher dia e horário manualmente
-                      </button>
-                    ) : (
-                      <div className="rounded-2xl bg-surface p-3 border border-slate-200/80 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-ink-primary">
-                            Adicionar horário manual
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setManualFormOpen(false)}
-                            className="text-xs text-ink-muted hover:text-ink-primary"
-                          >
-                            Fechar
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <select
-                            value={manualDiaIdx}
-                            onChange={(e) =>
-                              setManualDiaIdx(Number(e.target.value))
-                            }
-                            className="rounded-xl bg-canvas px-3 py-2 text-xs font-semibold text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
-                          >
-                            {weekDaysAtual.map((d, idx) => (
-                              <option key={toDateKey(d)} value={idx}>
-                                {getDiaSemanaCapitalizado(d)}
-                              </option>
-                            ))}
-                          </select>
-
-                          <input
-                            type="time"
-                            value={manualHora}
-                            onChange={(e) => setManualHora(e.target.value)}
-                            className="rounded-xl bg-canvas px-3 py-2 text-xs font-semibold tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
-                          />
-                        </div>
-
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          fullWidth
-                          onClick={handleAddManualSlot}
-                          leftIcon={<Plus className="h-3.5 w-3.5" />}
-                        >
-                          Adicionar horário
-                        </Button>
+                  {/* 4. Validação Inteligente de Conflitos */}
+                  {manualSelectedDays.length > 0 &&
+                    (conflitosManuais.length === 0 ? (
+                      <div className="flex items-center gap-2 rounded-2xl bg-mint-soft border border-mint-border/80 px-3.5 py-2.5 text-xs font-semibold text-emerald-brand">
+                        <Check className="h-4 w-4 shrink-0" />
+                        <span>
+                          Todos os horários selecionados estão livres na sua
+                          agenda
+                        </span>
                       </div>
-                    )}
+                    ) : (
+                      <div className="rounded-2xl bg-sand-warm border border-sand-border px-3.5 py-3 space-y-1.5">
+                        {conflitosManuais.map((msg, idx) => (
+                          <p
+                            key={idx}
+                            className="flex items-start gap-2 text-xs font-medium text-amber-dark leading-snug"
+                          >
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-brand" />
+                            <span>{msg}</span>
+                          </p>
+                        ))}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {/* Faixa resumo da seleção em Menta (ambos os modos) */}
+              {localPadraoId && slotsSelecionados.length > 0 && (
+                <div className="rounded-2xl bg-mint-soft border border-mint-border/80 p-3.5 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-forest">
+                    <CalendarCheck2 className="h-4 w-4 shrink-0 text-emerald-brand" />
+                    <span className="tabular-nums">
+                      Horário fixo: {resumoHorarioFixo}
+                    </span>
                   </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-2.5 pt-2 border-t border-mint-border/70">
+                    <span className="text-[11px] font-medium text-ink-secondary leading-snug">
+                      Já agendar as próximas 4 semanas automaticamente ao salvar
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={agendar4Semanas}
+                      onChange={(e) => setAgendar4Semanas(e.target.checked)}
+                      className="h-4 w-4 shrink-0 accent-emerald-brand rounded"
+                    />
+                  </label>
                 </div>
               )}
             </div>
