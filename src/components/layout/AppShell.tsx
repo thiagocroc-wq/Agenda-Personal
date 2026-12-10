@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { usePathname } from "next/navigation";
+import React, { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { BottomNav } from "./BottomNav";
 import { AuthGate } from "./AuthGate";
 import { PwaRegister } from "./PwaRegister";
@@ -13,8 +13,18 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const hideNav =
     pathname.startsWith("/login") || pathname.startsWith("/aluno/");
+
+  useEffect(() => {
+    if (pathname !== "/" || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    if (tab === "financeiro") router.replace("/financeiro");
+    else if (tab === "encaixe") router.replace("/encaixe");
+    else if (tab === "alunos") router.replace("/alunos");
+  }, [pathname, router]);
 
   return (
     <AlunoProfileProvider>

@@ -23,6 +23,9 @@ import {
   Upload,
   Wand2,
   Compass,
+  Bell,
+  BellRing,
+  Send,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -32,13 +35,23 @@ import {
   DiaSemanaKey,
   JornadaDia,
   JornadaSemanal,
+  PreferenciasNotificacoes,
 } from "@/types";
 import {
+  buildDefaultPreferenciasNotificacoes,
   clearUserLocalCache,
   getConfiguracoes,
+  normalizePreferenciasNotificacoes,
   resetDatabase,
   saveConfiguracoes,
 } from "@/services/database";
+import {
+  getExistingPushSubscription,
+  getNotificationPermission,
+  sendTestPushNotification,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
+} from "@/services/pushService";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { comprimirImagemAvatar } from "@/lib/imageUtils";
 import { OPEN_TOUR_EVENT } from "@/components/onboarding/FirstTimeTourOverlay";
@@ -138,6 +151,15 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const [atalhoApplied, setAtalhoApplied] = useState(false);
 
   const [blocosRotina, setBlocosRotina] = useState<BlocoRotina[]>([]);
+  const [prefsNotif, setPrefsNotif] = useState<PreferenciasNotificacoes>(() =>
+    buildDefaultPreferenciasNotificacoes()
+  );
+  const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTestBusy, setPushTestBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
+
   const [canInstallPwa, setCanInstallPwa] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -177,6 +199,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     setAtalhoFim(j.seg?.fim ?? "21:00");
     setAtalhoMeta(String(j.seg?.metaHoras ?? 8));
     setBlocosRotina(c.blocosRotina ?? []);
+    setPrefsNotif(normalizePreferenciasNotificacoes(c.preferenciasNotificacoes));
   };
 
   useEffect(() => {
@@ -187,8 +210,15 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     setResetDone(false);
     setAtalhoApplied(false);
     setAddingBloco(false);
+    setPushFeedback(null);
+    setPushError(null);
     setCanInstallPwa(Boolean(getDeferredInstallPrompt()));
     getConfiguracoes().then(hydrateFromConfig);
+
+    getExistingPushSubscription().then((sub) => {
+      const perm = getNotificationPermission();
+      setPushActiveOnDevice(Boolean(sub) && perm === "granted");
+    });
 
     if (isSupabaseConfigured && supabase) {
       supabase.auth.getSession().then(({ data }) => {
@@ -230,8 +260,75 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
       metaHorasDiarias: j.seg?.metaHoras || 8,
       jornadaSemanal: j,
       blocosRotina,
+      preferenciasNotificacoes: prefsNotif,
       ...overrides,
     };
+  }
+
+  async function updatePrefsNotif(
+    updater: (prev: PreferenciasNotificacoes) => PreferenciasNotificacoes
+  ) {
+    const next = updater(prefsNotif);
+    setPrefsNotif(next);
+    try {
+      await saveConfiguracoes(
+        buildPayload({ preferenciasNotificacoes: next })
+      );
+    } catch {
+      // Usuário pode salvar novamente pelo botão principal se houver erro momentâneo
+    }
+  }
+
+  async function handleTogglePushDevice() {
+    setPushError(null);
+    setPushFeedback(null);
+    setPushBusy(true);
+    try {
+      if (pushActiveOnDevice) {
+        const res = await unsubscribeFromPushNotifications();
+        if (!res.ok) {
+          setPushError(res.error || "Erro ao desativar notificações.");
+          return;
+        }
+        setPushActiveOnDevice(false);
+        await updatePrefsNotif((prev) => ({
+          ...prev,
+          ativadasNoAparelho: false,
+        }));
+        setPushFeedback("Notificações desativadas neste aparelho.");
+      } else {
+        const res = await subscribeToPushNotifications();
+        if (!res.ok) {
+          setPushError(res.error || "Não foi possível ativar notificações.");
+          return;
+        }
+        setPushActiveOnDevice(true);
+        await updatePrefsNotif((prev) => ({
+          ...prev,
+          ativadasNoAparelho: true,
+        }));
+        setPushFeedback("Notificações ativadas com sucesso neste celular!");
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function handleSendTestPush() {
+    setPushError(null);
+    setPushFeedback(null);
+    setPushTestBusy(true);
+    try {
+      const res = await sendTestPushNotification();
+      if (!res.ok) {
+        setPushError(res.error || "Erro ao enviar notificação de teste.");
+        return;
+      }
+      setPushFeedback("Notificação de teste enviada! Confira a barra do celular.");
+      setTimeout(() => setPushFeedback(null), 4000);
+    } finally {
+      setPushTestBusy(false);
+    }
   }
 
   function updateDia(diaKey: DiaSemanaKey, patch: Partial<JornadaDia>) {
@@ -933,6 +1030,409 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
                 : "Salvar rotina e dados"}
           </Button>
         </form>
+
+        {/* BLOCO 4 — Notificações no Celular (Web Push Nativas) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-mint-soft text-xs font-bold text-emerald-brand">
+                4
+              </span>
+              <h3 className="text-sm font-bold text-ink-primary">
+                Notificações no Celular
+              </h3>
+            </div>
+            {pushActiveOnDevice && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-mint-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-brand">
+                <Check className="h-3 w-3" />
+                Ativo neste aparelho
+              </span>
+            )}
+          </div>
+
+          <div className="rounded-2xl bg-surface border border-mint-border/70 p-4 shadow-card space-y-3.5">
+            {pushError && (
+              <div className="rounded-xl bg-sand-warm border border-sand-border px-3 py-2 text-xs font-medium text-amber-dark leading-relaxed">
+                {pushError}
+              </div>
+            )}
+
+            {pushFeedback && (
+              <div className="rounded-xl bg-mint-soft px-3 py-2 text-xs font-semibold text-emerald-brand">
+                {pushFeedback}
+              </div>
+            )}
+
+            {/* Botão principal de ativação */}
+            {!pushActiveOnDevice ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                fullWidth
+                disabled={pushBusy}
+                onClick={() => void handleTogglePushDevice()}
+                leftIcon={<BellRing className="h-4 w-4" />}
+                className="bg-forest hover:bg-emerald-brand"
+              >
+                {pushBusy
+                  ? "Ativando..."
+                  : "Ativar notificações neste celular"}
+              </Button>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-mint-soft/75 px-3.5 py-2.5 border border-mint-border/70">
+                <div className="flex items-center gap-2 text-xs font-semibold text-forest">
+                  <Bell className="h-4 w-4 text-emerald-brand shrink-0" />
+                  <span>✓ Ativo neste aparelho</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void handleTogglePushDevice()}
+                  className="text-[11px] font-semibold text-ink-secondary hover:text-amber-dark transition-colors"
+                >
+                  {pushBusy ? "..." : "Desativar"}
+                </button>
+              </div>
+            )}
+
+            {/* Lista de alertas configuráveis */}
+            <div className="divide-y divide-canvas">
+              {/* 1. Recebimentos do dia */}
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-ink-primary">
+                    Recebimentos do dia
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Resumo de alunos com vencimento hoje
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    type="time"
+                    value={prefsNotif.recebimentosDoDia.horario}
+                    disabled={!prefsNotif.recebimentosDoDia.ativo}
+                    onChange={(e) =>
+                      void updatePrefsNotif((prev) => ({
+                        ...prev,
+                        recebimentosDoDia: {
+                          ...prev.recebimentosDoDia,
+                          horario: e.target.value,
+                        },
+                      }))
+                    }
+                    className="w-[74px] rounded-lg bg-canvas px-1.5 py-1 text-[11px] font-semibold tabular-nums text-forest disabled:opacity-45"
+                  />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefsNotif.recebimentosDoDia.ativo}
+                    aria-label="Ativar alerta de recebimentos do dia"
+                    onClick={() =>
+                      void updatePrefsNotif((prev) => ({
+                        ...prev,
+                        recebimentosDoDia: {
+                          ...prev.recebimentosDoDia,
+                          ativo: !prev.recebimentosDoDia.ativo,
+                        },
+                      }))
+                    }
+                    className={[
+                      "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                      prefsNotif.recebimentosDoDia.ativo
+                        ? "bg-emerald-brand"
+                        : "bg-ink-muted/40",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                        prefsNotif.recebimentosDoDia.ativo
+                          ? "translate-x-4"
+                          : "translate-x-1",
+                      ].join(" ")}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Aviso de atraso de pagamento */}
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-ink-primary">
+                    Aviso de atraso de pagamento
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Alerta quando uma mensalidade vencer sem baixa
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    type="time"
+                    value={prefsNotif.atrasoPagamento.horario}
+                    disabled={!prefsNotif.atrasoPagamento.ativo}
+                    onChange={(e) =>
+                      void updatePrefsNotif((prev) => ({
+                        ...prev,
+                        atrasoPagamento: {
+                          ...prev.atrasoPagamento,
+                          horario: e.target.value,
+                        },
+                      }))
+                    }
+                    className="w-[74px] rounded-lg bg-canvas px-1.5 py-1 text-[11px] font-semibold tabular-nums text-forest disabled:opacity-45"
+                  />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefsNotif.atrasoPagamento.ativo}
+                    aria-label="Ativar aviso de atraso de pagamento"
+                    onClick={() =>
+                      void updatePrefsNotif((prev) => ({
+                        ...prev,
+                        atrasoPagamento: {
+                          ...prev.atrasoPagamento,
+                          ativo: !prev.atrasoPagamento.ativo,
+                        },
+                      }))
+                    }
+                    className={[
+                      "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                      prefsNotif.atrasoPagamento.ativo
+                        ? "bg-emerald-brand"
+                        : "bg-ink-muted/40",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                        prefsNotif.atrasoPagamento.ativo
+                          ? "translate-x-4"
+                          : "translate-x-1",
+                      ].join(" ")}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Resumo matinal da agenda */}
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-ink-primary">
+                    Resumo matinal da agenda
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Dispara às {prefsNotif.recebimentosDoDia.horario} com a 1ª aula do dia
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefsNotif.resumoAgendaMatinal.ativo}
+                  aria-label="Ativar resumo matinal da agenda"
+                  onClick={() =>
+                    void updatePrefsNotif((prev) => ({
+                      ...prev,
+                      resumoAgendaMatinal: {
+                        ativo: !prev.resumoAgendaMatinal.ativo,
+                      },
+                    }))
+                  }
+                  className={[
+                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                    prefsNotif.resumoAgendaMatinal.ativo
+                      ? "bg-emerald-brand"
+                      : "bg-ink-muted/40",
+                  ].join(" ")}
+                >
+                  <span
+                    className={[
+                      "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                      prefsNotif.resumoAgendaMatinal.ativo
+                        ? "translate-x-4"
+                        : "translate-x-1",
+                    ].join(" ")}
+                  />
+                </button>
+              </div>
+
+              {/* 4. Alerta de trânsito antes da aula */}
+              <div className="py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-ink-primary">
+                      Alerta de trânsito antes da aula
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      Avisa quando a próxima aula for em outra academia
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefsNotif.alertaTransito.ativo}
+                    aria-label="Ativar alerta de trânsito"
+                    onClick={() =>
+                      void updatePrefsNotif((prev) => ({
+                        ...prev,
+                        alertaTransito: {
+                          ...prev.alertaTransito,
+                          ativo: !prev.alertaTransito.ativo,
+                        },
+                      }))
+                    }
+                    className={[
+                      "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                      prefsNotif.alertaTransito.ativo
+                        ? "bg-emerald-brand"
+                        : "bg-ink-muted/40",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                        prefsNotif.alertaTransito.ativo
+                          ? "translate-x-4"
+                          : "translate-x-1",
+                      ].join(" ")}
+                    />
+                  </button>
+                </div>
+
+                {prefsNotif.alertaTransito.ativo && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-ink-secondary mr-1">
+                      Antecedência:
+                    </span>
+                    {[20, 30, 45].map((mins) => {
+                      const active =
+                        prefsNotif.alertaTransito.antecedenciaMinutos === mins;
+                      return (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() =>
+                            void updatePrefsNotif((prev) => ({
+                              ...prev,
+                              alertaTransito: {
+                                ...prev.alertaTransito,
+                                antecedenciaMinutos: mins,
+                              },
+                            }))
+                          }
+                          className={[
+                            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors",
+                            active
+                              ? "bg-mint-soft text-emerald-brand border border-emerald-brand/35"
+                              : "bg-canvas text-ink-secondary hover:bg-mint-soft/50",
+                          ].join(" ")}
+                        >
+                          {mins} min
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 5. Lembrete de check-in esquecido */}
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-ink-primary">
+                    Lembrete de check-in esquecido
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Avisa após 30 min do fim da aula ainda em aberto
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefsNotif.checkinEsquecido.ativo}
+                  aria-label="Ativar lembrete de check-in esquecido"
+                  onClick={() =>
+                    void updatePrefsNotif((prev) => ({
+                      ...prev,
+                      checkinEsquecido: {
+                        ativo: !prev.checkinEsquecido.ativo,
+                      },
+                    }))
+                  }
+                  className={[
+                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                    prefsNotif.checkinEsquecido.ativo
+                      ? "bg-emerald-brand"
+                      : "bg-ink-muted/40",
+                  ].join(" ")}
+                >
+                  <span
+                    className={[
+                      "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                      prefsNotif.checkinEsquecido.ativo
+                        ? "translate-x-4"
+                        : "translate-x-1",
+                    ].join(" ")}
+                  />
+                </button>
+              </div>
+
+              {/* 6. Alerta de créditos de reposição acumulados */}
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-ink-primary">
+                    Alerta de créditos de reposição acumulados
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    Avisa quando alunos acumularem 2+ reposições
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefsNotif.acumuloReposicao.ativo}
+                  aria-label="Ativar alerta de créditos de reposição acumulados"
+                  onClick={() =>
+                    void updatePrefsNotif((prev) => ({
+                      ...prev,
+                      acumuloReposicao: {
+                        ativo: !prev.acumuloReposicao.ativo,
+                      },
+                    }))
+                  }
+                  className={[
+                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                    prefsNotif.acumuloReposicao.ativo
+                      ? "bg-emerald-brand"
+                      : "bg-ink-muted/40",
+                  ].join(" ")}
+                >
+                  <span
+                    className={[
+                      "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                      prefsNotif.acumuloReposicao.ativo
+                        ? "translate-x-4"
+                        : "translate-x-1",
+                    ].join(" ")}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Botão discreto de teste imediato */}
+            <button
+              type="button"
+              disabled={pushTestBusy}
+              onClick={() => void handleSendTestPush()}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-canvas py-2 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/70 transition-colors disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {pushTestBusy
+                ? "Enviando teste..."
+                : "Enviar notificação de teste agora"}
+            </button>
+          </div>
+        </section>
 
         {/* Card Instalar aplicativo no celular (PWA) */}
         <div className="rounded-2xl bg-mint-soft/75 border border-mint-border/80 p-4 space-y-3">

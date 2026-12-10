@@ -173,23 +173,22 @@ export function LessonCard({
 
           <button
             type="button"
+            disabled={aula.status === "realizada"}
             onClick={(e) => {
               e.stopPropagation();
-              if (isAgendada) {
+              if (aula.status !== "realizada") {
                 onQuickCheckin(aula);
-              } else {
-                onOpenCheckin(aula);
               }
             }}
             className={[
               "inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors",
-              isAgendada
-                ? "bg-mint-soft text-emerald-brand hover:bg-mint-soft/80"
-                : "bg-canvas text-ink-secondary hover:text-forest",
+              aula.status === "realizada"
+                ? "bg-mint-soft/70 text-emerald-brand/80 cursor-default"
+                : "bg-mint-soft text-emerald-brand hover:bg-mint-soft/80 active:scale-95",
             ].join(" ")}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            Check-in
+            {aula.status === "realizada" ? "Feito" : "Check-in"}
           </button>
         </div>
       </div>

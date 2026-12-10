@@ -8,6 +8,7 @@ import {
   FormaPagamento,
   Local,
   Pagamento,
+  PreferenciasNotificacoes,
   ResumoPublicoAluno,
   RotaFitDatabaseState,
   StatusAula,
@@ -88,6 +89,52 @@ function buildDefaultBlocosRotina(): BlocoRotina[] {
   ];
 }
 
+export function buildDefaultPreferenciasNotificacoes(): PreferenciasNotificacoes {
+  return {
+    ativadasNoAparelho: false,
+    recebimentosDoDia: { ativo: true, horario: "06:00" },
+    atrasoPagamento: { ativo: true, horario: "08:00" },
+    resumoAgendaMatinal: { ativo: true },
+    alertaTransito: { ativo: true, antecedenciaMinutos: 30 },
+    checkinEsquecido: { ativo: true },
+    acumuloReposicao: { ativo: true },
+  };
+}
+
+export function normalizePreferenciasNotificacoes(
+  raw?: Partial<PreferenciasNotificacoes> | null
+): PreferenciasNotificacoes {
+  const def = buildDefaultPreferenciasNotificacoes();
+  if (!raw || typeof raw !== "object") return def;
+  return {
+    ativadasNoAparelho: Boolean(raw.ativadasNoAparelho),
+    recebimentosDoDia: {
+      ativo: raw.recebimentosDoDia?.ativo ?? def.recebimentosDoDia.ativo,
+      horario: raw.recebimentosDoDia?.horario || def.recebimentosDoDia.horario,
+    },
+    atrasoPagamento: {
+      ativo: raw.atrasoPagamento?.ativo ?? def.atrasoPagamento.ativo,
+      horario: raw.atrasoPagamento?.horario || def.atrasoPagamento.horario,
+    },
+    resumoAgendaMatinal: {
+      ativo: raw.resumoAgendaMatinal?.ativo ?? def.resumoAgendaMatinal.ativo,
+    },
+    alertaTransito: {
+      ativo: raw.alertaTransito?.ativo ?? def.alertaTransito.ativo,
+      antecedenciaMinutos:
+        typeof raw.alertaTransito?.antecedenciaMinutos === "number"
+          ? raw.alertaTransito.antecedenciaMinutos
+          : def.alertaTransito.antecedenciaMinutos,
+    },
+    checkinEsquecido: {
+      ativo: raw.checkinEsquecido?.ativo ?? def.checkinEsquecido.ativo,
+    },
+    acumuloReposicao: {
+      ativo: raw.acumuloReposicao?.ativo ?? def.acumuloReposicao.ativo,
+    },
+  };
+}
+
 function buildDefaultConfig(nomePersonal = "Thiago Personal"): ConfiguracoesPersonal {
   return {
     nomePersonal,
@@ -100,6 +147,7 @@ function buildDefaultConfig(nomePersonal = "Thiago Personal"): ConfiguracoesPers
     metaHorasDiarias: 8,
     jornadaSemanal: buildDefaultJornadaSemanal(),
     blocosRotina: buildDefaultBlocosRotina(),
+    preferenciasNotificacoes: buildDefaultPreferenciasNotificacoes(),
   };
 }
 
@@ -115,6 +163,7 @@ function buildEmptyCloudConfig(nomePersonal = "Personal"): ConfiguracoesPersonal
     metaHorasDiarias: 8,
     jornadaSemanal: buildDefaultJornadaSemanal(),
     blocosRotina: buildDefaultBlocosRotina(),
+    preferenciasNotificacoes: buildDefaultPreferenciasNotificacoes(),
   };
 }
 
@@ -699,6 +748,9 @@ function mapConfigFromRow(r: any): ConfiguracoesPersonal {
         ? r.jornada_semanal
         : buildDefaultJornadaSemanal(),
     blocosRotina: Array.isArray(r.blocos_rotina) ? r.blocos_rotina : [],
+    preferenciasNotificacoes: normalizePreferenciasNotificacoes(
+      r.preferencias_notificacoes
+    ),
   };
 }
 
@@ -718,6 +770,9 @@ function mapConfigToRow(c: ConfiguracoesPersonal, userId: string) {
     meta_horas_diarias: c.metaHorasDiarias,
     jornada_semanal: c.jornadaSemanal,
     blocos_rotina: c.blocosRotina,
+    preferencias_notificacoes: normalizePreferenciasNotificacoes(
+      c.preferenciasNotificacoes
+    ),
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

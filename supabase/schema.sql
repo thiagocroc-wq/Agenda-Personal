@@ -28,6 +28,7 @@ create table if not exists public.perfis_personal (
 alter table public.perfis_personal add column if not exists cref text;
 alter table public.perfis_personal add column if not exists foto_url text;
 alter table public.perfis_personal add column if not exists jornada_semanal jsonb;
+alter table public.perfis_personal add column if not exists preferencias_notificacoes jsonb;
 alter table public.alunos add column if not exists observacoes_gerais text;
 alter table public.alunos add column if not exists forma_pagamento_padrao text;
 alter table public.aulas add column if not exists confirmacao_enviada_em timestamptz;
@@ -280,3 +281,24 @@ end;
 $$;
 
 grant execute on function public.get_resumo_publico_aluno(uuid) to anon, authenticated;
+
+-- 8. PUSH SUBSCRIPTIONS (NOTIFICAÇÕES WEB PUSH)
+create table if not exists public.push_subscriptions (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz default now()
+);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "Gerenciar proprias subscriptions" on public.push_subscriptions;
+create policy "Gerenciar proprias subscriptions"
+  on public.push_subscriptions
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.push_subscriptions to authenticated;

@@ -95,6 +95,16 @@ export interface JornadaDia {
 
 export type JornadaSemanal = Record<DiaSemanaKey, JornadaDia>;
 
+export interface PreferenciasNotificacoes {
+  ativadasNoAparelho: boolean;
+  recebimentosDoDia: { ativo: boolean; horario: string };
+  atrasoPagamento: { ativo: boolean; horario: string };
+  resumoAgendaMatinal: { ativo: boolean };
+  alertaTransito: { ativo: boolean; antecedenciaMinutos: number };
+  checkinEsquecido: { ativo: boolean };
+  acumuloReposicao: { ativo: boolean };
+}
+
 export interface ConfiguracoesPersonal {
   nomePersonal: string;
   cref?: string;
@@ -109,6 +119,7 @@ export interface ConfiguracoesPersonal {
   metaHorasDiarias: number; // padrão 8
   jornadaSemanal: JornadaSemanal;
   blocosRotina: BlocoRotina[];
+  preferenciasNotificacoes?: PreferenciasNotificacoes;
 }
 
 export interface BloqueioHorario {
