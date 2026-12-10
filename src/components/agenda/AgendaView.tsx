@@ -599,7 +599,7 @@ export function AgendaView() {
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          aria-label="Abrir Meu Personal e Rotina"
+          aria-label="Abrir Eu! Personal e Rotina"
           className="group flex items-center gap-3 min-w-0 text-left rounded-2xl -m-1 p-1 transition-colors hover:bg-surface/60"
         >
           {config?.fotoUrl ? (

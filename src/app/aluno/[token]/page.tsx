@@ -59,8 +59,8 @@ export default function AlunoPublicPage() {
             Link não encontrado
           </h1>
           <p className="text-xs text-ink-secondary leading-relaxed">
-            Peça ao seu personal trainer um novo link de acompanhamento do Rota
-            Fit.
+            Peça ao seu personal trainer um novo link de acompanhamento do Eu!
+            Personal.
           </p>
         </Card>
       </div>
@@ -75,7 +75,7 @@ export default function AlunoPublicPage() {
       {/* Cabeçalho Hero Verde Floresta */}
       <Card variant="hero" padding="lg" className="rounded-3xl space-y-1.5">
         <span className="text-[11px] font-medium uppercase tracking-wider text-white/75">
-          Rota Fit · Portal do Aluno
+          Eu! Personal · Portal do Aluno
         </span>
         <h1 className="text-2xl font-bold tracking-tight text-white">
           Olá, {resumo.alunoNome.split(" ")[0]}
@@ -203,7 +203,7 @@ export default function AlunoPublicPage() {
       </section>
 
       <footer className="pt-4 text-center text-[11px] text-ink-muted">
-        Acompanhamento atualizado via Rota Fit
+        Acompanhamento atualizado via Eu! Personal
       </footer>
     </div>
   );

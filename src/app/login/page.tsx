@@ -1,13 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mail, Lock, ArrowRight, CheckCircle2, CloudOff } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  ArrowRight,
+  CheckCircle2,
+  CloudOff,
+  Sparkles,
+} from "lucide-react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { Button, Card } from "@/components/ui";
+import { OnboardingSlides } from "@/components/onboarding/OnboardingSlides";
+
+const ONBOARDING_STORAGE_KEY = "eu_personal_onboarding_seen_v1";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [showSlides, setShowSlides] = useState(true);
+  const [ready, setReady] = useState(false);
+
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,6 +28,26 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const seen = window.localStorage.getItem(ONBOARDING_STORAGE_KEY) === "1";
+      setShowSlides(!seen);
+    } catch {
+      setShowSlides(true);
+    } finally {
+      setReady(true);
+    }
+  }, []);
+
+  function handleFinishSlides() {
+    try {
+      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "1");
+    } catch {
+      // silencioso
+    }
+    setShowSlides(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -71,14 +104,26 @@ export default function LoginPage() {
     }
   }
 
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 rounded-full border-2 border-emerald-brand border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  if (showSlides) {
+    return <OnboardingSlides onFinish={handleFinishSlides} />;
+  }
+
   return (
     <div className="flex min-h-screen flex-col justify-center px-6 py-10">
       <div className="mb-8 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-forest text-lg font-bold text-mint-soft shadow-hero">
-          RF
+          Eu!
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink-primary">
-          Rota Fit
+          Eu! Personal
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
           Agenda inteligente, rotas e finanças para personal trainers.
@@ -218,11 +263,22 @@ export default function LoginPage() {
             {loading
               ? "Aguarde..."
               : mode === "login"
-                ? "Entrar no Rota Fit"
+                ? "Entrar no Eu! Personal"
                 : "Criar conta gratuita"}
           </Button>
         </form>
       </Card>
+
+      <div className="mt-6 text-center">
+        <button
+          type="button"
+          onClick={() => setShowSlides(true)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-brand hover:underline"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Conhecer as funções do Eu! Personal
+        </button>
+      </div>
     </div>
   );
 }

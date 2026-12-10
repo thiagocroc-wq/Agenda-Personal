@@ -375,7 +375,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Meu Personal & Rotina"
+      title="Eu! Personal & Rotina"
       subtitle="Foto de perfil, jornada dia a dia e horários protegidos"
     >
       <div className="space-y-6">
@@ -895,7 +895,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
                 Instalar aplicativo no celular
               </p>
               <p className="mt-0.5 text-[11px] text-ink-secondary leading-relaxed">
-                Abra o Rota Fit em tela cheia sem barra do navegador.
+                Abra o Eu! Personal em tela cheia sem barra do navegador.
               </p>
             </div>
           </div>

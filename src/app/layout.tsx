@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Rota Fit — Gestão para Personal Trainers",
+  title: "Eu! Personal — Gestão para Personal Trainers",
   description:
     "Agenda inteligente, otimização de rotas e gestão financeira para personal trainers presenciais.",
   manifest: "/manifest.json",
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Rota Fit",
+    title: "Eu! Personal",
   },
 };
 
