@@ -22,6 +22,7 @@ import {
   LogOut,
   Upload,
   Wand2,
+  Compass,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -33,11 +34,14 @@ import {
   JornadaSemanal,
 } from "@/types";
 import {
+  clearUserLocalCache,
   getConfiguracoes,
   resetDatabase,
   saveConfiguracoes,
 } from "@/services/database";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { comprimirImagemAvatar } from "@/lib/imageUtils";
+import { OPEN_TOUR_EVENT } from "@/components/onboarding/FirstTimeTourOverlay";
 import {
   buildDefaultJornadaSemanal,
   DIAS_SEMANA_LISTA,
@@ -112,35 +116,6 @@ function getCategoriaIcon(categoria: CategoriaRotina) {
   }
 }
 
-async function compressProfilePhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 160;
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL("image/jpeg", 0.78));
-      };
-      img.onerror = reject;
-      img.src = String(reader.result);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
 export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -181,6 +156,9 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const [novaHoraFim, setNovaHoraFim] = useState("13:00");
 
   const [savedToast, setSavedToast] = useState(false);
+  const [photoFeedback, setPhotoFeedback] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
   const [resetDone, setResetDone] = useState(false);
 
   const hydrateFromConfig = (c: ConfiguracoesPersonal) => {
@@ -202,6 +180,8 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   useEffect(() => {
     if (!open) return;
     setSavedToast(false);
+    setPhotoFeedback(null);
+    setSaveError(null);
     setResetDone(false);
     setAtalhoApplied(false);
     setAddingBloco(false);
@@ -282,11 +262,35 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setSaveError(null);
+    setPhotoFeedback("Salvando foto...");
     try {
-      const base64 = await compressProfilePhoto(file);
+      const base64 = await comprimirImagemAvatar(file);
       setFotoUrl(base64);
-    } catch {
-      // ignora falha de leitura
+      await saveConfiguracoes(buildPayload({ fotoUrl: base64 }));
+      setPhotoFeedback("Foto salva!");
+      setTimeout(() => setPhotoFeedback(null), 2500);
+    } catch (err) {
+      setPhotoFeedback(null);
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar a foto de perfil."
+      );
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setSaveError(null);
+    setFotoUrl("");
+    try {
+      await saveConfiguracoes(buildPayload({ fotoUrl: undefined }));
+      setPhotoFeedback("Foto removida!");
+      setTimeout(() => setPhotoFeedback(null), 2000);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Erro ao remover a foto."
+      );
     }
   }
 
@@ -342,9 +346,21 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
 
   async function handleSaveAll(e: React.FormEvent) {
     e.preventDefault();
-    await saveConfiguracoes(buildPayload());
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2000);
+    setSaveError(null);
+    setSavingAll(true);
+    try {
+      await saveConfiguracoes(buildPayload());
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2000);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : "Erro ao salvar alterações no servidor."
+      );
+    } finally {
+      setSavingAll(false);
+    }
   }
 
   async function handleReset() {
@@ -364,6 +380,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   }
 
   async function handleSignOut() {
+    clearUserLocalCache();
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -379,6 +396,12 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
       subtitle="Foto de perfil, jornada dia a dia e horários protegidos"
     >
       <div className="space-y-6">
+        {saveError && (
+          <div className="rounded-2xl bg-sand-warm border border-sand-border px-3.5 py-2.5 text-xs font-medium text-amber-dark">
+            {saveError}
+          </div>
+        )}
+
         {/* Foto de Perfil do Personal */}
         <div className="flex items-center gap-3.5 rounded-2xl bg-canvas p-3.5">
           {fotoUrl ? (
@@ -395,7 +418,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           )}
 
           <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -414,12 +437,17 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
               {fotoUrl && (
                 <button
                   type="button"
-                  onClick={() => setFotoUrl("")}
+                  onClick={handleRemovePhoto}
                   aria-label="Remover foto de perfil"
                   className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-ink-muted hover:text-amber-brand transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
+              )}
+              {photoFeedback && (
+                <span className="text-[11px] font-semibold text-emerald-brand">
+                  {photoFeedback}
+                </span>
               )}
             </div>
             <input
@@ -869,6 +897,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
             variant={savedToast ? "secondary" : "primary"}
             size="lg"
             fullWidth
+            disabled={savingAll}
             leftIcon={
               savedToast ? (
                 <Check className="h-4 w-4" />
@@ -880,7 +909,11 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
               savedToast ? "" : "bg-emerald-brand hover:bg-emerald-hover"
             }
           >
-            {savedToast ? "Alterações salvas!" : "Salvar rotina e dados"}
+            {savingAll
+              ? "Salvando..."
+              : savedToast
+                ? "Alterações salvas!"
+                : "Salvar rotina e dados"}
           </Button>
         </form>
 
@@ -925,31 +958,48 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           </div>
         </div>
 
-        {/* Rodapé discreto: Reset de dados de teste */}
-        <div className="rounded-2xl bg-canvas p-3.5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink-primary">
-              Ambiente de testes
-            </p>
-            <p className="text-[11px] text-ink-muted">
-              Restaura o seed inicial completo
-            </p>
+        {/* Atalho discreto para rever o passo a passo guiado */}
+        <Button
+          variant="ghost"
+          size="sm"
+          fullWidth
+          onClick={() => {
+            onClose();
+            window.dispatchEvent(new CustomEvent(OPEN_TOUR_EVENT));
+          }}
+          leftIcon={<Compass className="h-3.5 w-3.5 text-emerald-brand" />}
+          className="bg-canvas text-ink-secondary hover:text-forest"
+        >
+          Rever passo a passo do aplicativo
+        </Button>
+
+        {/* Rodapé discreto: Reset de dados de teste (apenas no modo offline local) */}
+        {!isSupabaseConfigured && (
+          <div className="rounded-2xl bg-canvas p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink-primary">
+                Ambiente de testes
+              </p>
+              <p className="text-[11px] text-ink-muted">
+                Restaura o seed inicial completo
+              </p>
+            </div>
+            <Button
+              variant={resetDone ? "secondary" : "warm"}
+              size="sm"
+              onClick={handleReset}
+              leftIcon={
+                resetDone ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )
+              }
+            >
+              {resetDone ? "Restaurado!" : "Resetar dados"}
+            </Button>
           </div>
-          <Button
-            variant={resetDone ? "secondary" : "warm"}
-            size="sm"
-            onClick={handleReset}
-            leftIcon={
-              resetDone ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <RotateCcw className="h-3.5 w-3.5" />
-              )
-            }
-          >
-            {resetDone ? "Restaurado!" : "Resetar dados"}
-          </Button>
-        </div>
+        )}
 
         {isLoggedIn && (
           <Button

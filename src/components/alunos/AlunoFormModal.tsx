@@ -49,6 +49,7 @@ import {
 import { Badge, Button, CurrencyInput, Modal } from "@/components/ui";
 import { LocaisModal } from "@/components/locais/LocaisModal";
 import { AlunoAvatar } from "./AlunoAvatar";
+import { comprimirImagemAvatar } from "@/lib/imageUtils";
 
 interface AlunoFormModalProps {
   open: boolean;
@@ -354,35 +355,6 @@ function gerarOpcoesEncaixeDetalhadas(params: {
   return selecionados;
 }
 
-async function compressImageToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 160;
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL("image/jpeg", 0.75));
-      };
-      img.onerror = reject;
-      img.src = String(reader.result);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
 export function AlunoFormModal({
   open,
   onClose,
@@ -573,11 +545,16 @@ export function AlunoFormModal({
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError("");
     try {
-      const base64 = await compressImageToBase64(file);
+      const base64 = await comprimirImagemAvatar(file);
       setFotoUrl(base64);
-    } catch {
-      setError("Não foi possível carregar a imagem selecionada.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível carregar a imagem selecionada."
+      );
     }
   }
 
@@ -627,35 +604,43 @@ export function AlunoFormModal({
       observacoesGerais: observacoesGerais.trim() || undefined,
     };
 
-    const saved = await saveAluno(payload);
+    try {
+      const saved = await saveAluno(payload);
 
-    // Se for novo aluno, tiver horários escolhidos e o switch de agendar 4 semanas estiver ativo
-    if (!aluno && slotsSelecionados.length > 0 && agendar4Semanas) {
-      const now = Date.now();
-      const novasAulas: Aula[] = [];
-      slotsSelecionados.forEach((slot, slotIdx) => {
-        const baseDate = new Date(slot.dataHoraInicio);
-        for (let week = 0; week < 4; week++) {
-          novasAulas.push({
-            id: `aul-${now}-${slotIdx}-${week}`,
-            alunoId: saved.id,
-            localId: saved.localPadraoId,
-            dataHoraInicio: addDays(baseDate, week * 7).toISOString(),
-            duracaoMinutos: slot.duracaoMinutos,
-            status: "agendada",
-            observacoes: slot.manual
-              ? "Horário fixo definido no cadastro"
-              : "Encaixe sugerido no cadastro",
-          });
+      // Se for novo aluno, tiver horários escolhidos e o switch de agendar 4 semanas estiver ativo
+      if (!aluno && slotsSelecionados.length > 0 && agendar4Semanas) {
+        const now = Date.now();
+        const novasAulas: Aula[] = [];
+        slotsSelecionados.forEach((slot, slotIdx) => {
+          const baseDate = new Date(slot.dataHoraInicio);
+          for (let week = 0; week < 4; week++) {
+            novasAulas.push({
+              id: `aul-${now}-${slotIdx}-${week}`,
+              alunoId: saved.id,
+              localId: saved.localPadraoId,
+              dataHoraInicio: addDays(baseDate, week * 7).toISOString(),
+              duracaoMinutos: slot.duracaoMinutos,
+              status: "agendada",
+              observacoes: slot.manual
+                ? "Horário fixo definido no cadastro"
+                : "Encaixe sugerido no cadastro",
+            });
+          }
+        });
+        if (novasAulas.length > 0) {
+          await saveAulas(novasAulas);
         }
-      });
-      if (novasAulas.length > 0) {
-        await saveAulas(novasAulas);
       }
-    }
 
-    onSaved?.(saved);
-    onClose();
+      onSaved?.(saved);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar o aluno no servidor."
+      );
+    }
   }
 
   return (

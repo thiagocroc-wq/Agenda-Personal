@@ -2,14 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CloudOff, CloudUpload, CheckCircle2, X } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import {
-  dismissLocalDataImport,
-  hasLocalDataToImport,
-  importLocalDataToSupabase,
-} from "@/services/database";
-import { Button } from "@/components/ui";
+import { clearUserLocalCache } from "@/services/database";
+import { FirstTimeTourOverlay } from "@/components/onboarding/FirstTimeTourOverlay";
 
 interface AuthGateProps {
   children: React.ReactNode;
@@ -23,10 +19,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [checking, setChecking] = useState(isSupabaseConfigured);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [showImportCard, setShowImportCard] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const [activeUserId, setActiveUserId] = useState<string | null>(null);
 
   const publicRoute = isPublicRoute(pathname);
 
@@ -40,25 +33,24 @@ export function AuthGate({ children }: AuthGateProps) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      const loggedIn = Boolean(data.session);
-      setIsAuthenticated(loggedIn);
+      const uid = data.session?.user?.id ?? null;
+      setActiveUserId(uid);
       setChecking(false);
 
-      if (!loggedIn && !publicRoute) {
+      if (!uid && !publicRoute) {
         router.replace("/login");
-      } else if (loggedIn && !publicRoute && hasLocalDataToImport()) {
-        setShowImportCard(true);
       }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        const loggedIn = Boolean(session);
-        setIsAuthenticated(loggedIn);
-        if (!loggedIn && !isPublicRoute(pathname)) {
+      (event, session) => {
+        const uid = session?.user?.id ?? null;
+        if (event === "SIGNED_OUT") {
+          clearUserLocalCache();
+        }
+        setActiveUserId(uid);
+        if (!uid && !isPublicRoute(pathname)) {
           router.replace("/login");
-        } else if (loggedIn && !isPublicRoute(pathname) && hasLocalDataToImport()) {
-          setShowImportCard(true);
         }
       }
     );
@@ -69,25 +61,6 @@ export function AuthGate({ children }: AuthGateProps) {
     };
   }, [pathname, publicRoute, router]);
 
-  async function handleImportLocal() {
-    setImporting(true);
-    try {
-      const resumo = await importLocalDataToSupabase();
-      setShowImportCard(false);
-      setImportSuccess(
-        `Importados: ${resumo.locais} locais, ${resumo.alunos} alunos, ${resumo.aulas} aulas e ${resumo.pagamentos} pagamentos.`
-      );
-      setTimeout(() => setImportSuccess(null), 4500);
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  function handleDismissImport() {
-    dismissLocalDataImport();
-    setShowImportCard(false);
-  }
-
   if (checking && !publicRoute) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -95,6 +68,9 @@ export function AuthGate({ children }: AuthGateProps) {
       </div>
     );
   }
+
+  const showTour =
+    !publicRoute && (!isSupabaseConfigured || Boolean(activeUserId));
 
   return (
     <>
@@ -108,57 +84,8 @@ export function AuthGate({ children }: AuthGateProps) {
         </div>
       )}
 
-      {/* Card de Importação de Dados Locais no primeiro login na nuvem */}
-      {isAuthenticated && showImportCard && !publicRoute && (
-        <div className="px-5 pt-4">
-          <div className="rounded-2xl bg-mint-soft border border-mint-border p-4 space-y-3 shadow-card">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5">
-                <CloudUpload className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" />
-                <p className="text-xs font-medium text-forest leading-relaxed">
-                  Encontramos dados salvos neste aparelho. Deseja importar para
-                  sua conta na nuvem?
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleDismissImport}
-                aria-label="Dispensar"
-                className="text-ink-muted hover:text-forest"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                fullWidth
-                disabled={importing}
-                onClick={handleImportLocal}
-                className="bg-emerald-brand hover:bg-emerald-hover"
-              >
-                {importing ? "Importando..." : "Importar dados agora"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleDismissImport}
-              >
-                Agora não
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {importSuccess && (
-        <div className="px-5 pt-4">
-          <div className="flex items-center gap-2 rounded-2xl bg-forest px-4 py-3 text-xs font-semibold text-white shadow-card">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-mint-soft" />
-            <span>{importSuccess}</span>
-          </div>
-        </div>
+      {showTour && (
+        <FirstTimeTourOverlay userKey={activeUserId ?? "local"} />
       )}
 
       {children}

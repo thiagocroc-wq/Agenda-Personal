@@ -23,6 +23,14 @@ create table if not exists public.perfis_personal (
   created_at timestamptz not null default now()
 );
 
+-- Garante colunas novas caso a tabela ja tenha sido criada anteriormente
+alter table public.perfis_personal add column if not exists foto_url text;
+alter table public.perfis_personal add column if not exists jornada_semanal jsonb;
+alter table public.alunos add column if not exists observacoes_gerais text;
+alter table public.aulas add column if not exists confirmacao_enviada_em timestamptz;
+alter table public.aulas add column if not exists aluno_confirmou boolean not null default false;
+alter table public.pagamentos add column if not exists ultimo_envio_cobranca timestamptz;
+
 -- 2. LOCAIS (ACADEMIAS / CONDOMÍNIOS)
 create table if not exists public.locais (
   id text primary key,

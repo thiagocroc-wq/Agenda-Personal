@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   MapPin,
   Pencil,
@@ -18,12 +18,15 @@ import {
   Copy,
   ExternalLink,
   Sparkles,
+  Camera,
 } from "lucide-react";
 import { Aluno, Aula, Local, Pagamento, StatusAula } from "@/types";
 import {
   ajustarCreditosReposicao,
+  atualizarFotoAluno,
   atualizarObservacoesGeraisAluno,
 } from "@/services/database";
+import { comprimirImagemAvatar } from "@/lib/imageUtils";
 import {
   buildWhatsappUrl,
   formatCurrency,
@@ -72,11 +75,14 @@ export function AlunoDetailModal({
   onOpenCobranca,
   onOpenReposicao,
 }: AlunoDetailModalProps) {
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [extratoOpen, setExtratoOpen] = useState(false);
   const [linkMenuOpen, setLinkMenuOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [notaDraft, setNotaDraft] = useState("");
   const [notaSaved, setNotaSaved] = useState(false);
+  const [photoFeedback, setPhotoFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !aluno) return;
@@ -84,6 +90,8 @@ export function AlunoDetailModal({
     setNotaSaved(false);
     setLinkMenuOpen(false);
     setLinkCopied(false);
+    setPhotoFeedback(null);
+    setActionError(null);
   }, [open, aluno]);
 
   if (!aluno) return null;
@@ -113,14 +121,46 @@ export function AlunoDetailModal({
 
   async function handleAjusteCredito(delta: number) {
     if (!aluno) return;
-    await ajustarCreditosReposicao(aluno.id, delta);
+    setActionError(null);
+    try {
+      await ajustarCreditosReposicao(aluno.id, delta);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao atualizar créditos."
+      );
+    }
   }
 
   async function handleSaveNota() {
     if (!aluno) return;
-    await atualizarObservacoesGeraisAluno(aluno.id, notaDraft);
-    setNotaSaved(true);
-    setTimeout(() => setNotaSaved(false), 1800);
+    setActionError(null);
+    try {
+      await atualizarObservacoesGeraisAluno(aluno.id, notaDraft);
+      setNotaSaved(true);
+      setTimeout(() => setNotaSaved(false), 1800);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao salvar observação."
+      );
+    }
+  }
+
+  async function handleQuickPhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !aluno) return;
+    setActionError(null);
+    setPhotoFeedback("Salvando foto...");
+    try {
+      const base64 = await comprimirImagemAvatar(file);
+      await atualizarFotoAluno(aluno.id, base64);
+      setPhotoFeedback("Foto salva!");
+      setTimeout(() => setPhotoFeedback(null), 2200);
+    } catch (err) {
+      setPhotoFeedback(null);
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao salvar foto do aluno."
+      );
+    }
   }
 
   function getPublicLinkUrl(): string {
@@ -149,9 +189,34 @@ export function AlunoDetailModal({
       subtitle={formatWhatsappMask(aluno.whatsapp)}
     >
       <div className="space-y-4">
-        {/* Cabeçalho do aluno */}
+        {actionError && (
+          <div className="rounded-xl bg-sand-warm border border-sand-border px-3.5 py-2.5 text-xs font-medium text-amber-dark">
+            {actionError}
+          </div>
+        )}
+
+        {/* Cabeçalho do aluno com troca rápida de foto */}
         <div className="flex items-center gap-3.5">
-          <AlunoAvatar nome={aluno.nome} fotoUrl={aluno.fotoUrl} size="lg" />
+          <div className="relative shrink-0">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleQuickPhotoChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              aria-label="Alterar foto do aluno"
+              className="group relative rounded-full focus:outline-none"
+            >
+              <AlunoAvatar nome={aluno.nome} fotoUrl={aluno.fotoUrl} size="lg" />
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-brand text-white shadow ring-2 ring-surface group-hover:bg-emerald-hover transition-colors">
+                <Camera className="h-3 w-3" />
+              </span>
+            </button>
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h3 className="truncate text-lg font-bold tracking-tight text-ink-primary">
@@ -165,6 +230,11 @@ export function AlunoDetailModal({
               <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
               <span className="truncate">{local?.nome ?? "Sem local padrão"}</span>
             </p>
+            {photoFeedback && (
+              <p className="mt-1 text-[11px] font-semibold text-emerald-brand">
+                {photoFeedback}
+              </p>
+            )}
           </div>
         </div>
 

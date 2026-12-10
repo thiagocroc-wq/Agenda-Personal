@@ -21,8 +21,23 @@ import {
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 const STORAGE_KEY = "rota_fit_db_v1";
+const USER_CACHE_PREFIX = "rotafit_cache_";
 const IMPORT_DISMISSED_KEY = "rota_fit_import_done_v1";
 export const DB_UPDATED_EVENT = "rota-fit-db-updated";
+
+const SEED_LOCAL_IDS = new Set([
+  "loc-smartfit",
+  "loc-bodytech",
+  "loc-condominio",
+]);
+const SEED_ALUNO_IDS = new Set([
+  "alu-camila",
+  "alu-rafael",
+  "alu-juliana",
+  "alu-bruno",
+  "alu-fernanda",
+  "alu-lucas",
+]);
 
 function generateUuidV4(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -73,10 +88,25 @@ function buildDefaultBlocosRotina(): BlocoRotina[] {
   ];
 }
 
-function buildDefaultConfig(): ConfiguracoesPersonal {
+function buildDefaultConfig(nomePersonal = "Thiago Personal"): ConfiguracoesPersonal {
   return {
-    nomePersonal: "Thiago Personal",
-    chavePix: "thiago@rotafit.com.br",
+    nomePersonal,
+    chavePix: nomePersonal === "Thiago Personal" ? "thiago@rotafit.com.br" : "",
+    custoKmDeslocamento: 1.2,
+    velocidadeMediaUrbana: 25,
+    diasTrabalho: [...DEFAULT_DIAS_TRABALHO],
+    horarioInicioExpediente: "06:00",
+    horarioFimExpediente: "21:00",
+    metaHorasDiarias: 8,
+    jornadaSemanal: buildDefaultJornadaSemanal(),
+    blocosRotina: buildDefaultBlocosRotina(),
+  };
+}
+
+function buildEmptyCloudConfig(nomePersonal = "Personal"): ConfiguracoesPersonal {
+  return {
+    nomePersonal,
+    chavePix: "",
     custoKmDeslocamento: 1.2,
     velocidadeMediaUrbana: 25,
     diasTrabalho: [...DEFAULT_DIAS_TRABALHO],
@@ -429,13 +459,78 @@ function writeLocalState(state: RotaFitDatabaseState): void {
 }
 
 // ============================================================================
-// SUPABASE SESSION & MAPPERS
+// SUPABASE SESSION, CACHE ISOLADO POR USUÁRIO & MAPPERS
 // ============================================================================
 
-async function getActiveUserId(): Promise<string | null> {
+async function getActiveSessionUser(): Promise<{
+  id: string;
+  nomeMetadata?: string;
+} | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const { data } = await supabase.auth.getSession();
-  return data.session?.user?.id ?? null;
+  const user = data.session?.user;
+  if (!user) return null;
+  return {
+    id: user.id,
+    nomeMetadata:
+      typeof user.user_metadata?.nome_personal === "string"
+        ? user.user_metadata.nome_personal
+        : undefined,
+  };
+}
+
+async function getActiveUserId(): Promise<string | null> {
+  const user = await getActiveSessionUser();
+  return user?.id ?? null;
+}
+
+function writeUserCacheSlice(userId: string, key: string, value: unknown): void {
+  if (!isBrowser()) return;
+  try {
+    const cacheKey = `${USER_CACHE_PREFIX}${userId}`;
+    const raw = window.localStorage.getItem(cacheKey);
+    const current = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    current[key] = value;
+    window.localStorage.setItem(cacheKey, JSON.stringify(current));
+  } catch {
+    // ignora quota excedida no cache secundário
+  }
+}
+
+function readUserCacheSlice<T>(userId: string, key: string): T | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(`${USER_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return (parsed[key] as T) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Limpa todo o cache local em memória e no localStorage isolado por usuário.
+ * Deve ser chamado ao sair da conta (logout) ou trocar de usuário.
+ */
+export function clearUserLocalCache(userId?: string): void {
+  memoryFallback = null;
+  if (!isBrowser()) return;
+
+  if (userId) {
+    window.localStorage.removeItem(`${USER_CACHE_PREFIX}${userId}`);
+  } else {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(USER_CACHE_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+  }
+
+  notifyDbUpdated();
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -628,13 +723,20 @@ function mapConfigToRow(c: ConfiguracoesPersonal, userId: string) {
 // ============================================================================
 
 export async function getLocais(): Promise<Local[]> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return [];
     const { data, error } = await supabase
       .from("locais")
       .select("*")
+      .eq("user_id", userId)
       .order("created_at", { ascending: true });
-    if (!error && data) return data.map(mapLocalFromRow);
+    if (!error && data) {
+      const mapped = data.map(mapLocalFromRow);
+      writeUserCacheSlice(userId, "locais", mapped);
+      return mapped;
+    }
+    return readUserCacheSlice<Local[]>(userId, "locais") ?? [];
   }
   return [...readLocalState().locais];
 }
@@ -645,9 +747,13 @@ export async function getLocalById(id: string): Promise<Local | undefined> {
 }
 
 export async function saveLocal(local: Local): Promise<Local> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    await supabase.from("locais").upsert(mapLocalToRow(local, userId));
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para salvar locais.");
+    const { error } = await supabase
+      .from("locais")
+      .upsert(mapLocalToRow(local, userId));
+    if (error) throw new Error(`Erro ao salvar local: ${error.message}`);
     notifyDbUpdated();
     return local;
   }
@@ -661,9 +767,15 @@ export async function saveLocal(local: Local): Promise<Local> {
 }
 
 export async function deleteLocal(id: string): Promise<void> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    await supabase.from("locais").delete().eq("id", id);
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para excluir locais.");
+    const { error } = await supabase
+      .from("locais")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Erro ao excluir local: ${error.message}`);
     notifyDbUpdated();
     return;
   }
@@ -679,13 +791,20 @@ export async function deleteLocal(id: string): Promise<void> {
 // ============================================================================
 
 export async function getAlunos(): Promise<Aluno[]> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return [];
     const { data, error } = await supabase
       .from("alunos")
       .select("*")
+      .eq("user_id", userId)
       .order("nome", { ascending: true });
-    if (!error && data) return data.map(mapAlunoFromRow);
+    if (!error && data) {
+      const mapped = data.map(mapAlunoFromRow);
+      writeUserCacheSlice(userId, "alunos", mapped);
+      return mapped;
+    }
+    return readUserCacheSlice<Aluno[]>(userId, "alunos") ?? [];
   }
   return [...readLocalState().alunos];
 }
@@ -700,21 +819,25 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
     ? aluno
     : { ...aluno, tokenPublico: generateUuidV4() };
 
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    const { data } = await supabase
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para salvar alunos.");
+
+    const { data, error } = await supabase
       .from("alunos")
       .upsert(mapAlunoToRow(withToken, userId))
       .select()
       .single();
+    if (error) throw new Error(`Erro ao salvar aluno: ${error.message}`);
 
     // Sincroniza aulas futuras agendadas sem local válido com o local padrão do aluno
     if (withToken.localPadraoId) {
       const [{ data: locaisRows }, { data: aulasFuturas }] = await Promise.all([
-        supabase.from("locais").select("id"),
+        supabase.from("locais").select("id").eq("user_id", userId),
         supabase
           .from("aulas")
           .select("id, local_id")
+          .eq("user_id", userId)
           .eq("aluno_id", withToken.id)
           .eq("status", "agendada"),
       ]);
@@ -733,6 +856,7 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
         await supabase
           .from("aulas")
           .update({ local_id: withToken.localPadraoId })
+          .eq("user_id", userId)
           .in("id", aulasParaAtualizar);
       }
     }
@@ -747,7 +871,6 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
     ? state.alunos.map((a) => (a.id === withToken.id ? withToken : a))
     : [...state.alunos, withToken];
 
-  // Sincroniza aulas futuras agendadas sem local válido com o local padrão do aluno
   let aulas = state.aulas;
   if (withToken.localPadraoId) {
     const validLocalIds = new Set(state.locais.map((l) => l.id));
@@ -768,9 +891,15 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
 }
 
 export async function deleteAluno(id: string): Promise<void> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    await supabase.from("alunos").delete().eq("id", id);
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para excluir alunos.");
+    const { error } = await supabase
+      .from("alunos")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Erro ao excluir aluno: ${error.message}`);
     notifyDbUpdated();
     return;
   }
@@ -785,17 +914,20 @@ export async function ajustarCreditosReposicao(
   alunoId: string,
   delta: number
 ): Promise<Aluno | null> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return null;
     const aluno = await getAlunoById(alunoId);
     if (!aluno) return null;
     const novoSaldo = Math.max(0, aluno.creditosReposicao + delta);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("alunos")
       .update({ creditos_reposicao: novoSaldo })
       .eq("id", alunoId)
+      .eq("user_id", userId)
       .select()
       .single();
+    if (error) throw new Error(`Erro ao atualizar créditos: ${error.message}`);
     notifyDbUpdated();
     return data ? mapAlunoFromRow(data) : null;
   }
@@ -819,14 +951,17 @@ export async function atualizarObservacoesGeraisAluno(
   observacoesGerais: string
 ): Promise<Aluno | null> {
   const trimmed = observacoesGerais.trim();
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    const { data } = await supabase
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para salvar observações.");
+    const { data, error } = await supabase
       .from("alunos")
       .update({ observacoes_gerais: trimmed || null })
       .eq("id", alunoId)
+      .eq("user_id", userId)
       .select()
       .single();
+    if (error) throw new Error(`Erro ao salvar observação: ${error.message}`);
     notifyDbUpdated();
     return data ? mapAlunoFromRow(data) : null;
   }
@@ -836,6 +971,37 @@ export async function atualizarObservacoesGeraisAluno(
   const alunos = state.alunos.map((aluno) => {
     if (aluno.id !== alunoId) return aluno;
     updated = { ...aluno, observacoesGerais: trimmed || undefined };
+    return updated;
+  });
+  if (updated) writeLocalState({ ...state, alunos });
+  return updated;
+}
+
+export async function atualizarFotoAluno(
+  alunoId: string,
+  fotoUrl?: string
+): Promise<Aluno | null> {
+  const trimmed = fotoUrl?.trim() || "";
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para salvar a foto.");
+    const { data, error } = await supabase
+      .from("alunos")
+      .update({ foto_url: trimmed || null })
+      .eq("id", alunoId)
+      .eq("user_id", userId)
+      .select()
+      .single();
+    if (error) throw new Error(`Erro ao salvar foto: ${error.message}`);
+    notifyDbUpdated();
+    return data ? mapAlunoFromRow(data) : null;
+  }
+
+  const state = readLocalState();
+  let updated: Aluno | null = null;
+  const alunos = state.alunos.map((aluno) => {
+    if (aluno.id !== alunoId) return aluno;
+    updated = { ...aluno, fotoUrl: trimmed || undefined };
     return updated;
   });
   if (updated) writeLocalState({ ...state, alunos });
@@ -859,14 +1025,19 @@ function statusGeraCreditoReposicao(status: StatusAula): boolean {
 
 export async function getAulas(filtro?: FiltroAulas): Promise<Aula[]> {
   let aulas: Aula[] = [];
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return [];
     const { data, error } = await supabase
       .from("aulas")
       .select("*")
+      .eq("user_id", userId)
       .order("data_hora_inicio", { ascending: true });
     if (!error && data) {
       aulas = data.map(mapAulaFromRow);
+      writeUserCacheSlice(userId, "aulas", aulas);
+    } else {
+      aulas = readUserCacheSlice<Aula[]>(userId, "aulas") ?? [];
     }
   } else {
     aulas = [...readLocalState().aulas];
@@ -1156,13 +1327,20 @@ export async function getBloqueios(filtro?: {
   dataKey?: string;
 }): Promise<BloqueioHorario[]> {
   let bloqueios: BloqueioHorario[] = [];
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return [];
     const { data, error } = await supabase
       .from("bloqueios_horario")
       .select("*")
+      .eq("user_id", userId)
       .order("data_hora_inicio", { ascending: true });
-    if (!error && data) bloqueios = data.map(mapBloqueioFromRow);
+    if (!error && data) {
+      bloqueios = data.map(mapBloqueioFromRow);
+      writeUserCacheSlice(userId, "bloqueios", bloqueios);
+    } else {
+      bloqueios = readUserCacheSlice<BloqueioHorario[]>(userId, "bloqueios") ?? [];
+    }
   } else {
     bloqueios = [...readLocalState().bloqueios];
   }
@@ -1221,14 +1399,26 @@ export async function getPagamentos(
   competenciaMes?: string
 ): Promise<Pagamento[]> {
   let pagamentos: Pagamento[] = [];
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    let query = supabase.from("pagamentos").select("*");
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) return [];
+    let query = supabase
+      .from("pagamentos")
+      .select("*")
+      .eq("user_id", userId);
     if (competenciaMes) {
       query = query.eq("competencia_mes", competenciaMes);
     }
     const { data, error } = await query;
-    if (!error && data) pagamentos = data.map(mapPagamentoFromRow);
+    if (!error && data) {
+      pagamentos = data.map(mapPagamentoFromRow);
+      if (!competenciaMes) writeUserCacheSlice(userId, "pagamentos", pagamentos);
+    } else {
+      const cached = readUserCacheSlice<Pagamento[]>(userId, "pagamentos") ?? [];
+      pagamentos = competenciaMes
+        ? cached.filter((p) => p.competenciaMes === competenciaMes)
+        : cached;
+    }
   } else {
     pagamentos = [...readLocalState().pagamentos];
     if (competenciaMes) {
@@ -1399,15 +1589,25 @@ export async function gerarCobrancasDoMes(
 // ============================================================================
 
 export async function getConfiguracoes(): Promise<ConfiguracoesPersonal> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    const { data } = await supabase
+  if (isSupabaseConfigured && supabase) {
+    const user = await getActiveSessionUser();
+    if (!user) return buildEmptyCloudConfig();
+    const { data, error } = await supabase
       .from("perfis_personal")
       .select("*")
-      .eq("user_id", userId)
-      .single();
-    if (data) return mapConfigFromRow(data);
-    return buildDefaultConfig();
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!error && data) {
+      const mapped = mapConfigFromRow(data);
+      writeUserCacheSlice(user.id, "configuracoes", mapped);
+      return mapped;
+    }
+    const cached = readUserCacheSlice<ConfiguracoesPersonal>(
+      user.id,
+      "configuracoes"
+    );
+    if (cached) return cached;
+    return buildEmptyCloudConfig(user.nomeMetadata || "Personal");
   }
   return { ...readLocalState().configuracoes };
 }
@@ -1415,11 +1615,16 @@ export async function getConfiguracoes(): Promise<ConfiguracoesPersonal> {
 export async function saveConfiguracoes(
   config: ConfiguracoesPersonal
 ): Promise<ConfiguracoesPersonal> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    await supabase
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para salvar configurações.");
+    const { error } = await supabase
       .from("perfis_personal")
       .upsert(mapConfigToRow(config, userId));
+    if (error) {
+      throw new Error(`Erro ao salvar perfil no Supabase: ${error.message}`);
+    }
+    writeUserCacheSlice(userId, "configuracoes", config);
     notifyDbUpdated();
     return config;
   }
@@ -1434,6 +1639,10 @@ export async function resetDatabase(): Promise<RotaFitDatabaseState> {
   return seed;
 }
 
+/**
+ * Retorna true apenas se houver dados reais cadastrados manualmente no localStorage
+ * (ignora completamente dados fictícios do seed de demonstração).
+ */
 export function hasLocalDataToImport(): boolean {
   if (!isBrowser()) return false;
   if (window.localStorage.getItem(IMPORT_DISMISSED_KEY) === "1") return false;
@@ -1441,11 +1650,13 @@ export function hasLocalDataToImport(): boolean {
   if (!raw) return false;
   try {
     const parsed = JSON.parse(raw) as RotaFitDatabaseState;
-    return (
-      (parsed.locais?.length ?? 0) > 0 ||
-      (parsed.alunos?.length ?? 0) > 0 ||
-      (parsed.aulas?.length ?? 0) > 0
+    const hasCustomLocal = (parsed.locais ?? []).some(
+      (l) => !SEED_LOCAL_IDS.has(l.id)
     );
+    const hasCustomAluno = (parsed.alunos ?? []).some(
+      (a) => !SEED_ALUNO_IDS.has(a.id)
+    );
+    return hasCustomLocal || hasCustomAluno;
   } catch {
     return false;
   }
