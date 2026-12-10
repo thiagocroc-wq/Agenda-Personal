@@ -181,9 +181,12 @@ export function OnboardingSlides({ onFinish }: OnboardingSlidesProps) {
       {/* Topo: Marca + botão Pular */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-forest text-xs font-bold text-mint-soft shadow-sm">
-            Eu!
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-192.png"
+            alt="Eu! Personal"
+            className="h-9 w-9 rounded-xl object-cover shadow-sm"
+          />
           <span className="text-sm font-bold tracking-tight text-ink-primary">
             Eu! Personal
           </span>

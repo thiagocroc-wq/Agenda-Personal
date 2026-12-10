@@ -119,9 +119,12 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col justify-start px-6 pt-10 pb-8">
       <div className="mb-5 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-base font-bold text-mint-soft shadow-hero">
-          Eu!
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icons/icon-192.png"
+          alt="Eu! Personal"
+          className="mx-auto h-14 w-14 rounded-2xl shadow-hero object-cover"
+        />
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink-primary">
           Eu! Personal
         </h1>

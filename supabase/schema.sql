@@ -124,6 +124,14 @@ create table if not exists public.pagamentos (
 create index if not exists idx_pagamentos_user_id on public.pagamentos(user_id);
 create index if not exists idx_pagamentos_competencia on public.pagamentos(competencia_mes);
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.perfis_personal to authenticated;
+grant select, insert, update, delete on table public.locais to authenticated;
+grant select, insert, update, delete on table public.alunos to authenticated;
+grant select, insert, update, delete on table public.aulas to authenticated;
+grant select, insert, update, delete on table public.bloqueios_horario to authenticated;
+grant select, insert, update, delete on table public.pagamentos to authenticated;
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- Cada personal trainer acessa e edita exclusivamente os próprios registros.
