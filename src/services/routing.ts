@@ -924,8 +924,11 @@ export function sugerirHorariosParaReposicao(params: {
       startMin + duracaoMinutos <= expFimMin;
       startMin += 30
     ) {
-      // No dia de hoje, ignora horários já passados ou muito em cima (< 30 min)
-      if (dateKey === hojeKey && startMin < agoraMin + 30) continue;
+      const slotDateCheck = new Date(dia);
+      slotDateCheck.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+      // Filtra rigorosamente qualquer horário no passado
+      if (slotDateCheck.getTime() <= agora.getTime()) continue;
+      if (dateKey === hojeKey && startMin < agoraMin + 15) continue;
 
       const endMin = startMin + duracaoMinutos;
       const conflito = ocupados.some(

@@ -121,6 +121,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [nomePersonal, setNomePersonal] = useState("");
+  const [cref, setCref] = useState("");
   const [fotoUrl, setFotoUrl] = useState("");
   const [chavePix, setChavePix] = useState("");
   const [custoKm, setCustoKm] = useState("1,20");
@@ -163,6 +164,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
 
   const hydrateFromConfig = (c: ConfiguracoesPersonal) => {
     setNomePersonal(c.nomePersonal ?? "");
+    setCref(c.cref ?? "");
     setFotoUrl(c.fotoUrl ?? "");
     setChavePix(c.chavePix ?? "");
     setCustoKm(formatCurrencyInput(c.custoKmDeslocamento ?? 1.2) || "1,20");
@@ -214,6 +216,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
 
     return {
       nomePersonal: nomePersonal.trim() || "Personal",
+      cref: cref.trim() || undefined,
       fotoUrl: fotoUrl.trim() || undefined,
       chavePix: chavePix.trim(),
       custoKmDeslocamento:
@@ -832,6 +835,20 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
               value={nomePersonal}
               onChange={(e) => setNomePersonal(e.target.value)}
               className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-brand" />
+              CREF (opcional)
+            </label>
+            <input
+              type="text"
+              value={cref}
+              onChange={(e) => setCref(e.target.value)}
+              placeholder="Ex: CREF 012345-G/UF"
+              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
             />
           </div>
 

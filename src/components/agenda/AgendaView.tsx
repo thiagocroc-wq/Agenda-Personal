@@ -47,6 +47,7 @@ import {
   dateKeyToDate,
   formatEndTime,
   formatHeroDatePtBR,
+  formatShortDate,
   formatTime,
   getDiaSemanaKey,
   getInitials,
@@ -176,6 +177,7 @@ export function AgendaView() {
   );
   const [avisoAtrasoOpen, setAvisoAtrasoOpen] = useState(false);
   const [radarFeedback, setRadarFeedback] = useState<string | null>(null);
+  const [ignoredCheckinIds, setIgnoredCheckinIds] = useState<string[]>([]);
 
   const weekDays = useMemo(
     () => getWeekDaysMonToSat(weekReference),
@@ -243,6 +245,29 @@ export function AgendaView() {
       (aula) => isoToDateKey(aula.dataHoraInicio) === selectedDateKey
     );
   }, [todasAulasDetalhadas, selectedDateKey]);
+
+  // Aulas dos últimos 2 dias (incluindo hoje) cujo término já passou e ainda estão 'agendada'
+  const aulasCheckinPendente: AulaDetalhada[] = useMemo(() => {
+    const agoraMs = Date.now();
+    const limiteInicio = new Date();
+    limiteInicio.setDate(limiteInicio.getDate() - 2);
+    limiteInicio.setHours(0, 0, 0, 0);
+    const limiteMs = limiteInicio.getTime();
+
+    return todasAulasDetalhadas
+      .filter((a) => {
+        if (a.status !== "agendada") return false;
+        if (ignoredCheckinIds.includes(a.id)) return false;
+        const startMs = new Date(a.dataHoraInicio).getTime();
+        const endMs = startMs + a.duracaoMinutos * 60_000;
+        return startMs >= limiteMs && endMs < agoraMs;
+      })
+      .sort(
+        (a, b) =>
+          new Date(a.dataHoraInicio).getTime() -
+          new Date(b.dataHoraInicio).getTime()
+      );
+  }, [todasAulasDetalhadas, ignoredCheckinIds]);
 
   const bloqueiosDoDia = useMemo(() => {
     return bloqueios.filter(
@@ -545,6 +570,16 @@ export function AgendaView() {
     });
   }
 
+  async function handleQuickCheckin(aula: AulaDetalhada) {
+    await registrarCheckin(aula.id, "realizada");
+    showRadarFeedback("Check-in realizado!");
+    void executarRadarAtraso({
+      origemFallback: aula.local,
+      excluirAulaId: aula.id,
+      silenciosoSeNoHorario: true,
+    });
+  }
+
   async function handleCheckin(status: StatusAula) {
     if (!selectedAula) return;
     const aulaConcluida = selectedAula;
@@ -634,6 +669,76 @@ export function AgendaView() {
           Horários livres
         </button>
       </header>
+
+      {/* Notificação de Check-in Esquecido (aulas passadas ainda 'agendada') */}
+      {aulasCheckinPendente.length > 0 && (() => {
+        const aulaPend = aulasCheckinPendente[0];
+        const totalPend = aulasCheckinPendente.length;
+        const dataAulaKey = isoToDateKey(aulaPend.dataHoraInicio);
+        const diaLabel =
+          dataAulaKey === toDateKey(new Date())
+            ? "hoje"
+            : formatShortDate(aulaPend.dataHoraInicio);
+        return (
+          <div className="rounded-2xl border border-amber-brand/40 bg-sand-warm p-4 shadow-card animate-slide-up space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-amber-brand shadow-sm">
+                  <Clock className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-ink-primary">
+                      Check-in pendente
+                    </h3>
+                    {totalPend > 1 && (
+                      <span className="rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-bold tabular-nums text-amber-dark">
+                        1 de {totalPend} aulas pendentes
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-amber-dark leading-relaxed">
+                    A aula de{" "}
+                    <strong>{aulaPend.aluno?.nome ?? "Aluno"}</strong> (
+                    {diaLabel} às {formatTime(aulaPend.dataHoraInicio)}) já
+                    passou. Deseja marcar o check-in?
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleQuickCheckin(aulaPend)}
+                leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                className="flex-1 bg-emerald-brand hover:bg-emerald-hover"
+              >
+                Sim, marcar realizada
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedAula(aulaPend)}
+                className="px-2 py-1.5 text-xs font-semibold text-forest hover:underline"
+              >
+                Cancelar / Reagendar
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setIgnoredCheckinIds((prev) => [...prev, aulaPend.id])
+                }
+                className="px-1.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
+              >
+                Ignorar
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Alerta do Radar de Atraso */}
       {alertaAtraso && (
@@ -1002,6 +1107,7 @@ export function AgendaView() {
                   {item.kind === "aula" ? (
                     <LessonCard
                       aula={item.aula}
+                      onQuickCheckin={handleQuickCheckin}
                       onOpenCheckin={setSelectedAula}
                       onOpenConfirmacao={setConfirmacaoAula}
                       onToggleConfirmou={handleToggleConfirmou}

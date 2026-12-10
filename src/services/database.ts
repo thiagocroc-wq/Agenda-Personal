@@ -570,6 +570,7 @@ function mapAlunoFromRow(r: any): Aluno {
     valorPlano: Number(r.valor_plano ?? 0),
     aulasNoPacote: r.aulas_no_pacote ?? undefined,
     diaVencimento: Number(r.dia_vencimento ?? 10),
+    formaPagamentoPadrao: r.forma_pagamento_padrao ?? undefined,
     regraCancelamentoHoras: Number(r.regra_cancelamento_horas ?? 4),
     creditosReposicao: Number(r.creditos_reposicao ?? 0),
     status: r.status,
@@ -590,6 +591,7 @@ function mapAlunoToRow(a: Aluno, userId: string) {
     valor_plano: a.valorPlano,
     aulas_no_pacote: a.aulasNoPacote ?? null,
     dia_vencimento: a.diaVencimento,
+    forma_pagamento_padrao: a.formaPagamentoPadrao ?? null,
     regra_cancelamento_horas: a.regraCancelamentoHoras,
     creditos_reposicao: a.creditosReposicao,
     status: a.status,
@@ -680,6 +682,7 @@ function mapPagamentoToRow(p: Pagamento, userId: string) {
 function mapConfigFromRow(r: any): ConfiguracoesPersonal {
   return {
     nomePersonal: r.nome_personal ?? "Personal",
+    cref: r.cref ?? undefined,
     fotoUrl: r.foto_url ?? undefined,
     chavePix: r.chave_pix ?? "",
     custoKmDeslocamento: Number(r.custo_km_deslocamento ?? 1.2),
@@ -703,6 +706,7 @@ function mapConfigToRow(c: ConfiguracoesPersonal, userId: string) {
   return {
     user_id: userId,
     nome_personal: c.nomePersonal,
+    cref: c.cref ?? null,
     foto_url: c.fotoUrl ?? null,
     chave_pix: c.chavePix,
     custo_km_deslocamento: c.custoKmDeslocamento,
@@ -861,6 +865,33 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
       }
     }
 
+    // Sincroniza dataVencimento e status dos pagamentos em aberto do aluno
+    const { data: pagsAbertos } = await supabase
+      .from("pagamentos")
+      .select("id, competencia_mes, status")
+      .eq("user_id", userId)
+      .eq("aluno_id", withToken.id)
+      .neq("status", "pago");
+
+    if (pagsAbertos && pagsAbertos.length > 0) {
+      const sb = supabase;
+      const hojeKey = toDateKey(new Date());
+      await Promise.all(
+        pagsAbertos.map((pag: { id: string; competencia_mes: string }) => {
+          const [ano, mes] = pag.competencia_mes.split("-").map(Number);
+          const ultimoDia = new Date(ano, mes, 0).getDate();
+          const dia = Math.min(ultimoDia, Math.max(1, withToken.diaVencimento));
+          const novaData = `${pag.competencia_mes}-${String(dia).padStart(2, "0")}`;
+          const novoStatus = novaData >= hojeKey ? "pendente" : "atrasado";
+          return sb
+            .from("pagamentos")
+            .update({ data_vencimento: novaData, status: novoStatus })
+            .eq("id", pag.id)
+            .eq("user_id", userId);
+        })
+      );
+    }
+
     notifyDbUpdated();
     return data ? mapAlunoFromRow(data) : withToken;
   }
@@ -886,7 +917,23 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
     });
   }
 
-  writeLocalState({ ...state, alunos, aulas });
+  // Sincroniza dataVencimento e status dos pagamentos em aberto do aluno no localStorage
+  const hojeKey = toDateKey(new Date());
+  const pagamentos = state.pagamentos.map((pag) => {
+    if (pag.alunoId !== withToken.id || pag.status === "pago") return pag;
+    const [ano, mes] = pag.competenciaMes.split("-").map(Number);
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const dia = Math.min(ultimoDia, Math.max(1, withToken.diaVencimento));
+    const novaData = `${pag.competenciaMes}-${String(dia).padStart(2, "0")}`;
+    const novoStatus = novaData >= hojeKey ? "pendente" : "atrasado";
+    return {
+      ...pag,
+      dataVencimento: novaData,
+      status: novoStatus as Pagamento["status"],
+    };
+  });
+
+  writeLocalState({ ...state, alunos, aulas, pagamentos });
   return withToken;
 }
 
@@ -1119,29 +1166,58 @@ export async function saveAulas(novasAulas: Aula[]): Promise<Aula[]> {
 }
 
 export async function confirmarEncaixeReposicao(novaAula: Aula): Promise<Aula> {
-  const userId = await getActiveUserId();
-  if (userId && supabase) {
-    await supabase.from("aulas").upsert(mapAulaToRow(novaAula, userId));
-    const aluno = await getAlunoById(novaAula.alunoId);
-    if (aluno && aluno.creditosReposicao > 0) {
-      await supabase
-        .from("alunos")
-        .update({ creditos_reposicao: aluno.creditosReposicao - 1 })
-        .eq("id", aluno.id);
+  await confirmarEncaixesReposicao([novaAula], 1);
+  return novaAula;
+}
+
+/**
+ * Agenda 1 ou mais aulas de reposição e desconta exatamente `creditosUsados`
+ * do saldo `creditosReposicao` do aluno (mínimo 0).
+ */
+export async function confirmarEncaixesReposicao(
+  novasAulas: Aula[],
+  creditosUsados: number
+): Promise<Aula[]> {
+  if (novasAulas.length === 0) return [];
+  const alunoId = novasAulas[0].alunoId;
+  const descontar = Math.max(0, creditosUsados);
+
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para confirmar reposição.");
+    const { error } = await supabase
+      .from("aulas")
+      .upsert(novasAulas.map((a) => mapAulaToRow(a, userId)));
+    if (error) throw new Error(`Erro ao agendar reposição: ${error.message}`);
+
+    if (descontar > 0) {
+      const aluno = await getAlunoById(alunoId);
+      if (aluno && aluno.creditosReposicao > 0) {
+        await supabase
+          .from("alunos")
+          .update({
+            creditos_reposicao: Math.max(0, aluno.creditosReposicao - descontar),
+          })
+          .eq("id", aluno.id)
+          .eq("user_id", userId);
+      }
     }
     notifyDbUpdated();
-    return novaAula;
+    return novasAulas;
   }
 
   const state = readLocalState();
-  const aulas = [...state.aulas, novaAula];
+  const aulas = [...state.aulas, ...novasAulas];
   const alunos = state.alunos.map((aluno) =>
-    aluno.id === novaAula.alunoId && aluno.creditosReposicao > 0
-      ? { ...aluno, creditosReposicao: aluno.creditosReposicao - 1 }
+    aluno.id === alunoId && descontar > 0
+      ? {
+          ...aluno,
+          creditosReposicao: Math.max(0, aluno.creditosReposicao - descontar),
+        }
       : aluno
   );
   writeLocalState({ ...state, aulas, alunos });
-  return novaAula;
+  return novasAulas;
 }
 
 export async function deleteAula(id: string): Promise<void> {
@@ -1779,6 +1855,7 @@ export async function getResumoPublicoAluno(
   return {
     alunoNome: aluno.nome,
     personalNome: state.configuracoes.nomePersonal,
+    personalCref: state.configuracoes.cref ?? null,
     creditosReposicao: aluno.creditosReposicao,
     competenciaMes,
     statusFinanceiro: pagamentoMes?.status ?? "em_dia",

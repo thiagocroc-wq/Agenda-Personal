@@ -20,6 +20,7 @@ import { formatEndTime, formatTime } from "@/lib/format";
 
 interface LessonCardProps {
   aula: AulaDetalhada;
+  onQuickCheckin: (aula: AulaDetalhada) => void;
   onOpenCheckin: (aula: AulaDetalhada) => void;
   onOpenConfirmacao: (aula: AulaDetalhada) => void;
   onToggleConfirmou: (aula: AulaDetalhada) => void;
@@ -58,6 +59,7 @@ const STATUS_META: Record<
 
 export function LessonCard({
   aula,
+  onQuickCheckin,
   onOpenCheckin,
   onOpenConfirmacao,
   onToggleConfirmou,
@@ -173,7 +175,11 @@ export function LessonCard({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onOpenCheckin(aula);
+              if (isAgendada) {
+                onQuickCheckin(aula);
+              } else {
+                onOpenCheckin(aula);
+              }
             }}
             className={[
               "inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors",

@@ -86,6 +86,11 @@ export default function AlunoPublicPage() {
             {resumo.personalNome}
           </strong>
         </p>
+        {resumo.personalCref && (
+          <p className="text-[11px] font-medium text-mint-soft/90">
+            {resumo.personalCref}
+          </p>
+        )}
       </Card>
 
       {/* Créditos de reposição + Status financeiro */}

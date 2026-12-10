@@ -23,6 +23,7 @@ export interface Aluno {
   valorPlano: number;
   aulasNoPacote?: number;
   diaVencimento: number;
+  formaPagamentoPadrao?: FormaPagamento;
   regraCancelamentoHoras: number;
   creditosReposicao: number;
   status: StatusAluno;
@@ -96,6 +97,7 @@ export type JornadaSemanal = Record<DiaSemanaKey, JornadaDia>;
 
 export interface ConfiguracoesPersonal {
   nomePersonal: string;
+  cref?: string;
   fotoUrl?: string;
   chavePix: string;
   custoKmDeslocamento: number; // padrão 1.20 (R$/km)
@@ -132,6 +134,7 @@ export interface ResumoPublicoAula {
 export interface ResumoPublicoAluno {
   alunoNome: string;
   personalNome: string;
+  personalCref?: string | null;
   creditosReposicao: number;
   competenciaMes: string;
   statusFinanceiro: "pago" | "pendente" | "atrasado" | "em_dia";

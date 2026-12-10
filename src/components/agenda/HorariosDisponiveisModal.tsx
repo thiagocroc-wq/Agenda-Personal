@@ -175,12 +175,18 @@ export function HorariosDisponiveisModal({
 
       const janelas: JanelaLivre[] = [];
       const passo = 60;
+      const agoraMs = Date.now();
 
       for (
         let startMin = expInicio;
         startMin + duracaoMin <= expFim;
         startMin += passo
       ) {
+        const slotDate = new Date(dia);
+        slotDate.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+        // Filtra rigorosamente qualquer horário passado ou igual ao momento atual
+        if (slotDate.getTime() <= agoraMs) continue;
+
         const endMin = startMin + duracaoMin;
         const conflito = ocupados.some(
           (o) => startMin < o.endMin && endMin > o.startMin

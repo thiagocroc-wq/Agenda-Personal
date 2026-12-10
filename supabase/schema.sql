@@ -9,6 +9,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.perfis_personal (
   user_id uuid primary key references auth.users(id) on delete cascade,
   nome_personal text not null default 'Personal',
+  cref text,
   foto_url text,
   chave_pix text not null default '',
   custo_km_deslocamento numeric(10, 2) not null default 1.20,
@@ -24,9 +25,11 @@ create table if not exists public.perfis_personal (
 );
 
 -- Garante colunas novas caso a tabela ja tenha sido criada anteriormente
+alter table public.perfis_personal add column if not exists cref text;
 alter table public.perfis_personal add column if not exists foto_url text;
 alter table public.perfis_personal add column if not exists jornada_semanal jsonb;
 alter table public.alunos add column if not exists observacoes_gerais text;
+alter table public.alunos add column if not exists forma_pagamento_padrao text;
 alter table public.aulas add column if not exists confirmacao_enviada_em timestamptz;
 alter table public.aulas add column if not exists aluno_confirmou boolean not null default false;
 alter table public.pagamentos add column if not exists ultimo_envio_cobranca timestamptz;
@@ -60,6 +63,7 @@ create table if not exists public.alunos (
   valor_plano numeric(10, 2) not null default 0,
   aulas_no_pacote integer,
   dia_vencimento integer not null default 10,
+  forma_pagamento_padrao text default 'pix',
   regra_cancelamento_horas integer not null default 4,
   creditos_reposicao integer not null default 0,
   status text not null default 'ativo'
@@ -206,6 +210,7 @@ as $$
 declare
   v_aluno record;
   v_personal_nome text;
+  v_personal_cref text;
   v_competencia_atual text;
   v_pagamento record;
   v_proximas_aulas jsonb;
@@ -220,8 +225,8 @@ begin
     return null;
   end if;
 
-  select nome_personal
-    into v_personal_nome
+  select nome_personal, cref
+    into v_personal_nome, v_personal_cref
     from public.perfis_personal
    where user_id = v_aluno.user_id
    limit 1;
@@ -263,6 +268,7 @@ begin
   return jsonb_build_object(
     'alunoNome', v_aluno.nome,
     'personalNome', coalesce(v_personal_nome, 'Personal Trainer'),
+    'personalCref', v_personal_cref,
     'creditosReposicao', v_aluno.creditos_reposicao,
     'competenciaMes', v_competencia_atual,
     'statusFinanceiro', coalesce(v_pagamento.status, 'em_dia'),

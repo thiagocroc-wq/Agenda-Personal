@@ -19,16 +19,29 @@ import {
   ExternalLink,
   Sparkles,
   Camera,
+  CheckCircle2,
+  AlertCircle,
+  CalendarClock,
 } from "lucide-react";
-import { Aluno, Aula, Local, Pagamento, StatusAula } from "@/types";
+import {
+  Aluno,
+  Aula,
+  FormaPagamento,
+  Local,
+  Pagamento,
+  StatusAula,
+} from "@/types";
 import {
   ajustarCreditosReposicao,
   atualizarFotoAluno,
   atualizarObservacoesGeraisAluno,
+  registrarCheckin,
+  saveAula,
 } from "@/services/database";
 import { comprimirImagemAvatar } from "@/lib/imageUtils";
 import {
   buildWhatsappUrl,
+  dateKeyToDate,
   formatCurrency,
   formatPlanoLabel,
   formatPlanoResumo,
@@ -36,6 +49,7 @@ import {
   formatTime,
   formatWhatsappMask,
   getCompetenciaAtual,
+  isoToDateKey,
 } from "@/lib/format";
 import { Badge, BadgeVariant, Button, Card, Modal } from "@/components/ui";
 import { ExtratoAlunoModal } from "@/components/financeiro/ExtratoAlunoModal";
@@ -63,6 +77,13 @@ const STATUS_BADGE: Record<StatusAula, { label: string; variant: BadgeVariant }>
     cancelada_personal: { label: "Cancelada", variant: "warning" },
   };
 
+const FORMA_PAGAMENTO_LABEL: Record<FormaPagamento, string> = {
+  pix: "Pix",
+  cartao: "Cartão",
+  dinheiro: "Dinheiro",
+  transferencia: "Transferência",
+};
+
 export function AlunoDetailModal({
   open,
   onClose,
@@ -84,6 +105,15 @@ export function AlunoDetailModal({
   const [photoFeedback, setPhotoFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Menu rápido ao clicar em "Agendada" na lista de aulas do aluno
+  const [activeAulaId, setActiveAulaId] = useState<string | null>(null);
+  const [rescheduleMode, setRescheduleMode] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [aulaActionFeedback, setAulaActionFeedback] = useState<string | null>(
+    null
+  );
+
   useEffect(() => {
     if (!open || !aluno) return;
     setNotaDraft(aluno.observacoesGerais ?? "");
@@ -92,6 +122,9 @@ export function AlunoDetailModal({
     setLinkCopied(false);
     setPhotoFeedback(null);
     setActionError(null);
+    setActiveAulaId(null);
+    setRescheduleMode(false);
+    setAulaActionFeedback(null);
   }, [open, aluno]);
 
   if (!aluno) return null;
@@ -159,6 +192,67 @@ export function AlunoDetailModal({
       setPhotoFeedback(null);
       setActionError(
         err instanceof Error ? err.message : "Erro ao salvar foto do aluno."
+      );
+    }
+  }
+
+  function openAulaActions(aula: Aula) {
+    if (activeAulaId === aula.id) {
+      setActiveAulaId(null);
+      setRescheduleMode(false);
+      return;
+    }
+    setActiveAulaId(aula.id);
+    setRescheduleMode(false);
+    setRescheduleDate(isoToDateKey(aula.dataHoraInicio));
+    setRescheduleTime(formatTime(aula.dataHoraInicio));
+  }
+
+  async function handleAulaStatusAction(
+    aula: Aula,
+    novoStatus: StatusAula,
+    abrirReposicao = false
+  ) {
+    setActionError(null);
+    try {
+      await registrarCheckin(aula.id, novoStatus);
+      setActiveAulaId(null);
+      setRescheduleMode(false);
+      if (abrirReposicao && aluno && onOpenReposicao) {
+        onOpenReposicao(aluno);
+      } else {
+        setAulaActionFeedback(
+          novoStatus === "realizada"
+            ? "Aula marcada como realizada!"
+            : "Status da aula atualizado!"
+        );
+        setTimeout(() => setAulaActionFeedback(null), 2200);
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao atualizar status da aula."
+      );
+    }
+  }
+
+  async function handleSaveReschedule(aula: Aula) {
+    if (!rescheduleDate || !rescheduleTime) return;
+    setActionError(null);
+    try {
+      const base = dateKeyToDate(rescheduleDate);
+      const [h, m] = rescheduleTime.split(":").map(Number);
+      base.setHours(h || 0, m || 0, 0, 0);
+      await saveAula({
+        ...aula,
+        dataHoraInicio: base.toISOString(),
+      });
+      setActiveAulaId(null);
+      setRescheduleMode(false);
+      setAulaActionFeedback("Aula reagendada com sucesso!");
+      setTimeout(() => setAulaActionFeedback(null), 2200);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao reagendar aula."
       );
     }
   }
@@ -331,6 +425,16 @@ export function AlunoDetailModal({
             </span>
           </div>
           <div className="flex items-center justify-between text-xs">
+            <span className="text-ink-secondary">Forma de pagamento</span>
+            <span className="font-semibold text-forest">
+              {FORMA_PAGAMENTO_LABEL[
+                aluno.formaPagamentoPadrao ??
+                  pagamentoAtual?.formaPagamento ??
+                  "pix"
+              ]}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-xs">
             <span className="text-ink-secondary">Vencimento / Cancelamento</span>
             <span className="font-medium tabular-nums text-forest">
               Dia {aluno.diaVencimento} • {aluno.regraCancelamentoHoras}h antes
@@ -404,6 +508,12 @@ export function AlunoDetailModal({
             </span>
           </div>
 
+          {aulaActionFeedback && (
+            <div className="rounded-xl bg-mint-soft px-3 py-2 text-xs font-semibold text-emerald-brand">
+              {aulaActionFeedback}
+            </div>
+          )}
+
           {ultimasAulas.length === 0 ? (
             <div className="rounded-2xl bg-canvas p-3.5 text-center text-xs text-ink-secondary">
               Nenhuma aula registrada para este aluno ainda.
@@ -412,6 +522,8 @@ export function AlunoDetailModal({
             <div className="space-y-1.5">
               {ultimasAulas.map((aula) => {
                 const badge = STATUS_BADGE[aula.status];
+                const isAgendada = aula.status === "agendada";
+                const isMenuOpen = activeAulaId === aula.id;
                 const aulaLocal =
                   locaisMap.get(aula.localId) ??
                   (aluno.localPadraoId
@@ -421,24 +533,144 @@ export function AlunoDetailModal({
                 return (
                   <div
                     key={aula.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2"
+                    className="rounded-xl bg-canvas px-3 py-2 space-y-2"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary tabular-nums">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-emerald-brand" />
-                          {formatShortDate(aula.dataHoraInicio)}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-ink-secondary">
-                          <Clock className="h-3 w-3" />
-                          {formatTime(aula.dataHoraInicio)}
-                        </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3 w-3 text-emerald-brand" />
+                            {formatShortDate(aula.dataHoraInicio)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-ink-secondary">
+                            <Clock className="h-3 w-3" />
+                            {formatTime(aula.dataHoraInicio)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                          {aulaLocal?.nome ?? "Local não definido"}
+                        </p>
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
-                        {aulaLocal?.nome ?? "Local não definido"}
-                      </p>
+
+                      {isAgendada ? (
+                        <button
+                          type="button"
+                          onClick={() => openAulaActions(aula)}
+                          className="shrink-0 transition-transform active:scale-95"
+                          title="Toque para alterar esta aula"
+                        >
+                          <Badge
+                            variant={isMenuOpen ? "forest" : "positive"}
+                            className="cursor-pointer"
+                          >
+                            {badge.label} ▾
+                          </Badge>
+                        </button>
+                      ) : (
+                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                      )}
                     </div>
-                    <Badge variant={badge.variant}>{badge.label}</Badge>
+
+                    {/* Painel rápido de ações para aula 'Agendada' */}
+                    {isAgendada && isMenuOpen && (
+                      <div className="rounded-xl bg-surface p-2.5 space-y-2 border border-mint-border/70">
+                        {!rescheduleMode ? (
+                          <div className="grid grid-cols-1 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleAulaStatusAction(aula, "realizada")
+                              }
+                              className="flex items-center gap-2 rounded-lg bg-mint-soft px-2.5 py-2 text-left text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              Marcar como Realizada
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setRescheduleMode(true)}
+                              className="flex items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-left text-xs font-semibold text-ink-primary hover:bg-mint-soft/50"
+                            >
+                              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
+                              Reagendar data e horário
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleAulaStatusAction(
+                                  aula,
+                                  "falta_repor",
+                                  true
+                                )
+                              }
+                              className="flex items-center gap-2 rounded-lg bg-sand-warm px-2.5 py-2 text-left text-xs font-semibold text-amber-dark hover:bg-sand-warm/80"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-brand" />
+                              Cancelar com direito a reposição (+1 crédito)
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleAulaStatusAction(
+                                  aula,
+                                  "falta_cobrada"
+                                )
+                              }
+                              className="flex items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-left text-xs font-semibold text-ink-secondary hover:text-amber-dark"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-brand" />
+                              Cancelar sem reposição / Falta cobrada
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-[11px] font-semibold text-forest">
+                              Escolha a nova data e horário:
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                type="date"
+                                value={rescheduleDate}
+                                onChange={(e) =>
+                                  setRescheduleDate(e.target.value)
+                                }
+                                className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
+                              />
+                              <input
+                                type="time"
+                                value={rescheduleTime}
+                                onChange={(e) =>
+                                  setRescheduleTime(e.target.value)
+                                }
+                                className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
+                              />
+                            </div>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                fullWidth
+                                onClick={() => setRescheduleMode(false)}
+                              >
+                                Voltar
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                fullWidth
+                                onClick={() => void handleSaveReschedule(aula)}
+                                className="bg-emerald-brand hover:bg-emerald-hover"
+                              >
+                                Salvar horário
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

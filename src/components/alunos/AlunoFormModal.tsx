@@ -19,6 +19,7 @@ import {
   Aula,
   BloqueioHorario,
   ConfiguracoesPersonal,
+  FormaPagamento,
   Local,
   StatusAluno,
   TipoPlanoAluno,
@@ -63,6 +64,13 @@ const PLANO_OPTIONS: { value: TipoPlanoAluno; label: string }[] = [
   { value: "hora_avulsa", label: "Hora avulsa" },
   { value: "pacote", label: "Pacote de aulas" },
   { value: "mensalidade", label: "Mensalidade" },
+];
+
+const FORMA_PAGAMENTO_OPTIONS: { value: FormaPagamento; label: string }[] = [
+  { value: "pix", label: "Pix" },
+  { value: "cartao", label: "Cartão" },
+  { value: "dinheiro", label: "Dinheiro" },
+  { value: "transferencia", label: "Transferência" },
 ];
 
 interface HorarioEncaixeOpcao {
@@ -301,16 +309,21 @@ function gerarOpcoesEncaixeDetalhadas(params: {
         score = startMin % 60 === 0 ? 15 : 10;
       }
 
-      const dataObj = new Date(dia);
+      let dataObj = new Date(dia);
       dataObj.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+      // Nunca sugerir horário no passado: se já passou, avança +7 dias
+      const agoraMs = Date.now();
+      while (dataObj.getTime() <= agoraMs) {
+        dataObj = addDays(dataObj, 7);
+      }
 
       candidatos.push({
-        id: `${dateKey}-${minutesToHHMM(startMin)}`,
-        dateKey,
-        diaCompleto: getDiaSemanaCapitalizado(dia),
+        id: `${toDateKey(dataObj)}-${minutesToHHMM(startMin)}`,
+        dateKey: toDateKey(dataObj),
+        diaCompleto: getDiaSemanaCapitalizado(dataObj),
         diaCurto:
-          formatWeekdayShort(dia).charAt(0).toUpperCase() +
-          formatWeekdayShort(dia).slice(1),
+          formatWeekdayShort(dataObj).charAt(0).toUpperCase() +
+          formatWeekdayShort(dataObj).slice(1),
         horaInicio: minutesToHHMM(startMin),
         horaFim: minutesToHHMM(endMin),
         dataHoraInicio: dataObj.toISOString(),
@@ -374,6 +387,8 @@ export function AlunoFormModal({
   const [valorPlano, setValorPlano] = useState("");
   const [aulasNoPacote, setAulasNoPacote] = useState("10");
   const [diaVencimento, setDiaVencimento] = useState("10");
+  const [formaPagamentoPadrao, setFormaPagamentoPadrao] =
+    useState<FormaPagamento>("pix");
   const [regraCancelamentoHoras, setRegraCancelamentoHoras] = useState("4");
   const [status, setStatus] = useState<StatusAluno>("ativo");
   const [observacoesGerais, setObservacoesGerais] = useState("");
@@ -399,6 +414,8 @@ export function AlunoFormModal({
 
   const weekDaysAtual = useMemo(() => getWeekDays(new Date()), []);
 
+  // Reseta formulário APENAS quando o modal abre ou muda o aluno editado
+  // (NÃO depende de `locais`, preservando 100% dos dados ao cadastrar novo local!)
   useEffect(() => {
     if (!open) return;
     setError("");
@@ -430,6 +447,7 @@ export function AlunoFormModal({
       setValorPlano(formatCurrencyInput(aluno.valorPlano));
       setAulasNoPacote(String(aluno.aulasNoPacote ?? 10));
       setDiaVencimento(String(aluno.diaVencimento));
+      setFormaPagamentoPadrao(aluno.formaPagamentoPadrao ?? "pix");
       setRegraCancelamentoHoras(String(aluno.regraCancelamentoHoras));
       setStatus(aluno.status);
       setObservacoesGerais(aluno.observacoesGerais ?? "");
@@ -437,16 +455,25 @@ export function AlunoFormModal({
       setNome("");
       setWhatsapp("");
       setFotoUrl("");
-      setLocalPadraoId(locais[0]?.id ?? "");
+      setLocalPadraoId((prev) => prev || locais[0]?.id || "");
       setTipoPlano("mensalidade");
       setValorPlano("");
       setAulasNoPacote("10");
       setDiaVencimento("10");
+      setFormaPagamentoPadrao("pix");
       setRegraCancelamentoHoras("4");
       setStatus("ativo");
       setObservacoesGerais("");
     }
-  }, [open, aluno, locais]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, aluno?.id]);
+
+  // Se o localPadraoId ainda estiver vazio quando locais carregar, seleciona o primeiro
+  useEffect(() => {
+    if (open && !localPadraoId && locais.length > 0) {
+      setLocalPadraoId(locais[0].id);
+    }
+  }, [open, localPadraoId, locais]);
 
   const sugestoesEncaixe: HorarioEncaixeOpcao[] = useMemo(() => {
     if (aluno || !localPadraoId) return [];
@@ -503,20 +530,25 @@ export function AlunoFormModal({
   function handleAddManualSlot() {
     const dia = weekDaysAtual[manualDiaIdx] ?? weekDaysAtual[0];
     const [h, m] = manualHora.split(":").map(Number);
-    const startMin = (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
+    const startMin =
+      (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
     const endMin = startMin + 60;
-    const dataObj = new Date(dia);
+    let dataObj = new Date(dia);
     dataObj.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+    // Garante horário estritamente futuro (+7 dias se já passou)
+    while (dataObj.getTime() <= Date.now()) {
+      dataObj = addDays(dataObj, 7);
+    }
 
-    const id = `manual-${toDateKey(dia)}-${minutesToHHMM(startMin)}`;
+    const id = `manual-${toDateKey(dataObj)}-${minutesToHHMM(startMin)}`;
     if (!todasOpcoes.some((o) => o.id === id)) {
       const novoSlot: HorarioEncaixeOpcao = {
         id,
-        dateKey: toDateKey(dia),
-        diaCompleto: getDiaSemanaCapitalizado(dia),
+        dateKey: toDateKey(dataObj),
+        diaCompleto: getDiaSemanaCapitalizado(dataObj),
         diaCurto:
-          formatWeekdayShort(dia).charAt(0).toUpperCase() +
-          formatWeekdayShort(dia).slice(1),
+          formatWeekdayShort(dataObj).charAt(0).toUpperCase() +
+          formatWeekdayShort(dataObj).slice(1),
         horaInicio: minutesToHHMM(startMin),
         horaFim: minutesToHHMM(endMin),
         dataHoraInicio: dataObj.toISOString(),
@@ -598,6 +630,7 @@ export function AlunoFormModal({
       valorPlano: parsedValor,
       aulasNoPacote: tipoPlano === "pacote" ? parsedPacote : undefined,
       diaVencimento: parsedDia,
+      formaPagamentoPadrao,
       regraCancelamentoHoras: parsedRegra,
       creditosReposicao: aluno?.creditosReposicao ?? 0,
       status,
@@ -612,7 +645,11 @@ export function AlunoFormModal({
         const now = Date.now();
         const novasAulas: Aula[] = [];
         slotsSelecionados.forEach((slot, slotIdx) => {
-          const baseDate = new Date(slot.dataHoraInicio);
+          let baseDate = new Date(slot.dataHoraInicio);
+          // Garante estritamente futuro: se já passou, avança para a próxima semana
+          while (baseDate.getTime() <= Date.now()) {
+            baseDate = addDays(baseDate, 7);
+          }
           for (let week = 0; week < 4; week++) {
             novasAulas.push({
               id: `aul-${now}-${slotIdx}-${week}`,
@@ -848,6 +885,33 @@ export function AlunoFormModal({
                 onChange={(e) => setRegraCancelamentoHoras(e.target.value)}
                 className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
               />
+            </div>
+          </div>
+
+          {/* Forma de pagamento */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ink-secondary">
+              Forma de pagamento
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {FORMA_PAGAMENTO_OPTIONS.map((opt) => {
+                const active = formaPagamentoPadrao === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setFormaPagamentoPadrao(opt.value)}
+                    className={[
+                      "rounded-xl px-1.5 py-2 text-[11px] font-semibold transition-colors",
+                      active
+                        ? "bg-mint-soft text-emerald-brand border border-emerald-brand/40"
+                        : "bg-canvas text-ink-secondary border border-transparent hover:bg-mint-soft/40",
+                    ].join(" ")}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

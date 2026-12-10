@@ -18,6 +18,7 @@ import {
 } from "@/types";
 import {
   confirmarEncaixeReposicao,
+  confirmarEncaixesReposicao,
   getAlunos,
   getAulas,
   getBloqueios,
@@ -56,13 +57,17 @@ export function SugestoesReposicaoModal({
   const [loading, setLoading] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [creditosParaUsar, setCreditosParaUsar] = useState<number>(1);
   const [mensagem, setMensagem] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingBatch, setSavingBatch] = useState(false);
 
   useEffect(() => {
     if (!open || !aluno) return;
     setLoading(true);
     setSavingId(null);
+    setSavingBatch(false);
+    setCreditosParaUsar(1);
     Promise.all([
       getAulas(),
       getBloqueios(),
@@ -192,6 +197,32 @@ export function SugestoesReposicaoModal({
     }
   }
 
+  async function handleConfirmarMultiplas() {
+    if (!alunoAtualizado || !effectiveLocalId) return;
+    const escolhidas = opcoesMarcadas.slice(0, creditosParaUsar);
+    if (escolhidas.length !== creditosParaUsar) return;
+    setSavingBatch(true);
+    try {
+      const now = Date.now();
+      const novasAulas: Aula[] = escolhidas.map((slot, idx) => ({
+        id: `aul-rep-${now}-${idx}`,
+        alunoId: alunoAtualizado.id,
+        localId: effectiveLocalId,
+        dataHoraInicio: slot.dataHoraInicio,
+        duracaoMinutos: slot.duracaoMinutos,
+        status: "agendada",
+        observacoes: "Aula de reposição agendada",
+      }));
+      await confirmarEncaixesReposicao(novasAulas, creditosParaUsar);
+      onReposicaoConfirmada?.(
+        `${creditosParaUsar} reposições agendadas! (-${creditosParaUsar} créditos)`
+      );
+      onClose();
+    } finally {
+      setSavingBatch(false);
+    }
+  }
+
   function handleEnviarWhatsapp() {
     if (!alunoAtualizado) return;
     const url = buildWhatsappUrl(alunoAtualizado.whatsapp, mensagem);
@@ -229,6 +260,54 @@ export function SugestoesReposicaoModal({
             {alunoAtualizado.creditosReposicao === 1 ? "crédito" : "créditos"}
           </Badge>
         </div>
+
+        {/* Seletor de quantidade de créditos a usar (quando aluno tem > 1 crédito) */}
+        {alunoAtualizado.creditosReposicao > 1 && (
+          <div className="rounded-2xl bg-mint-soft/70 border border-mint-border/80 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-forest">
+                Quantos créditos deseja usar agora?
+              </span>
+              <span className="text-[11px] font-semibold tabular-nums text-emerald-brand">
+                Restarão{" "}
+                {Math.max(
+                  0,
+                  alunoAtualizado.creditosReposicao - creditosParaUsar
+                )}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(
+                { length: Math.min(alunoAtualizado.creditosReposicao, 5) },
+                (_, idx) => idx + 1
+              ).map((qtd) => {
+                const active = creditosParaUsar === qtd;
+                return (
+                  <button
+                    key={qtd}
+                    type="button"
+                    onClick={() => {
+                      setCreditosParaUsar(qtd);
+                      if (qtd > 1) {
+                        setSelectedIds(
+                          sugestoes.slice(0, qtd).map((s) => s.id)
+                        );
+                      }
+                    }}
+                    className={[
+                      "rounded-full px-3.5 py-1 text-xs font-bold tabular-nums transition-colors",
+                      active
+                        ? "bg-forest text-white shadow-sm"
+                        : "bg-surface text-ink-secondary hover:bg-mint-soft",
+                    ].join(" ")}
+                  >
+                    {qtd} {qtd === 1 ? "crédito" : "créditos"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Lista de até 5 sugestões */}
         {loading ? (
@@ -301,20 +380,43 @@ export function SugestoesReposicaoModal({
                       </div>
                     </button>
 
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={Boolean(savingId)}
-                      onClick={() => handleMarcarEste(slot)}
-                      leftIcon={<CalendarCheck2 className="h-3.5 w-3.5" />}
-                      className="shrink-0 bg-emerald-brand hover:bg-emerald-hover h-8 px-2.5 text-[11px]"
-                    >
-                      {isSaving ? "..." : "Marcar este"}
-                    </Button>
+                    {creditosParaUsar === 1 && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={Boolean(savingId) || savingBatch}
+                        onClick={() => handleMarcarEste(slot)}
+                        leftIcon={<CalendarCheck2 className="h-3.5 w-3.5" />}
+                        className="shrink-0 bg-emerald-brand hover:bg-emerald-hover h-8 px-2.5 text-[11px]"
+                      >
+                        {isSaving ? "..." : "Marcar este"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
             })}
+
+            {/* Botão para confirmar múltiplas reposições quando creditosParaUsar > 1 */}
+            {creditosParaUsar > 1 && (
+              <Button
+                variant="primary"
+                size="md"
+                fullWidth
+                disabled={
+                  savingBatch || opcoesMarcadas.length !== creditosParaUsar
+                }
+                onClick={() => void handleConfirmarMultiplas()}
+                leftIcon={<CalendarCheck2 className="h-4 w-4" />}
+                className="bg-emerald-brand hover:bg-emerald-hover"
+              >
+                {savingBatch
+                  ? "Agendando..."
+                  : opcoesMarcadas.length === creditosParaUsar
+                    ? `Confirmar e agendar ${creditosParaUsar} reposições`
+                    : `Selecione ${creditosParaUsar} horários (${opcoesMarcadas.length}/${creditosParaUsar})`}
+              </Button>
+            )}
           </div>
         )}
 
