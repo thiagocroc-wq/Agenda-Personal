@@ -1,0 +1,969 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  Clock,
+  Coffee,
+  Heart,
+  Dumbbell,
+  CalendarClock,
+  Plus,
+  Trash2,
+  KeyRound,
+  Car,
+  Map as MapIcon,
+  User,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Smartphone,
+  Download,
+  LogOut,
+  Upload,
+  Wand2,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  BlocoRotina,
+  CategoriaRotina,
+  ConfiguracoesPersonal,
+  DiaSemanaKey,
+  JornadaDia,
+  JornadaSemanal,
+} from "@/types";
+import {
+  getConfiguracoes,
+  resetDatabase,
+  saveConfiguracoes,
+} from "@/services/database";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  buildDefaultJornadaSemanal,
+  DIAS_SEMANA_LISTA,
+  formatCurrencyInput,
+  getInitials,
+  parseCurrencyInput,
+} from "@/lib/format";
+import { Button, Card, CurrencyInput, Modal } from "@/components/ui";
+import {
+  clearDeferredInstallPrompt,
+  getDeferredInstallPrompt,
+  subscribeInstallPrompt,
+} from "./PwaRegister";
+
+interface MeuPersonalDrawerProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+const ATALHOS_ROTINA: {
+  label: string;
+  titulo: string;
+  categoria: CategoriaRotina;
+  horaInicio: string;
+  horaFim: string;
+  diasSemana: DiaSemanaKey[];
+}[] = [
+  {
+    label: "+ Almoço",
+    titulo: "Almoço",
+    categoria: "almoco",
+    horaInicio: "12:00",
+    horaFim: "13:30",
+    diasSemana: ["seg", "ter", "qua", "qui", "sex"],
+  },
+  {
+    label: "+ Escola / Família",
+    titulo: "Buscar filho na escola",
+    categoria: "familia",
+    horaInicio: "17:00",
+    horaFim: "17:45",
+    diasSemana: ["seg", "qua", "sex"],
+  },
+  {
+    label: "+ Descanso",
+    titulo: "Descanso",
+    categoria: "descanso",
+    horaInicio: "14:00",
+    horaFim: "15:00",
+    diasSemana: ["seg", "ter", "qua", "qui", "sex"],
+  },
+  {
+    label: "+ Meu Treino",
+    titulo: "Meu Treino",
+    categoria: "descanso",
+    horaInicio: "11:00",
+    horaFim: "12:00",
+    diasSemana: ["seg", "qua", "sex"],
+  },
+];
+
+function getCategoriaIcon(categoria: CategoriaRotina) {
+  switch (categoria) {
+    case "almoco":
+      return <Coffee className="h-4 w-4" />;
+    case "familia":
+      return <Heart className="h-4 w-4" />;
+    case "descanso":
+      return <Dumbbell className="h-4 w-4" />;
+    default:
+      return <CalendarClock className="h-4 w-4" />;
+  }
+}
+
+async function compressProfilePhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [nomePersonal, setNomePersonal] = useState("");
+  const [fotoUrl, setFotoUrl] = useState("");
+  const [chavePix, setChavePix] = useState("");
+  const [custoKm, setCustoKm] = useState("1,20");
+  const [velocidade, setVelocidade] = useState("25");
+  const [googleMapsApiKey, setGoogleMapsApiKey] = useState("");
+
+  // Jornada semanal dia a dia + atalho Seg-Sex
+  const [jornadaSemanal, setJornadaSemanal] = useState<JornadaSemanal>(() =>
+    buildDefaultJornadaSemanal()
+  );
+  const [atalhoInicio, setAtalhoInicio] = useState("06:00");
+  const [atalhoFim, setAtalhoFim] = useState("21:00");
+  const [atalhoMeta, setAtalhoMeta] = useState("8");
+  const [atalhoApplied, setAtalhoApplied] = useState(false);
+
+  const [blocosRotina, setBlocosRotina] = useState<BlocoRotina[]>([]);
+  const [canInstallPwa, setCanInstallPwa] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  // Form adicionar compromisso
+  const [addingBloco, setAddingBloco] = useState(false);
+  const [novoTitulo, setNovoTitulo] = useState("");
+  const [novaCategoria, setNovaCategoria] =
+    useState<CategoriaRotina>("almoco");
+  const [novosDias, setNovosDias] = useState<DiaSemanaKey[]>([
+    "seg",
+    "ter",
+    "qua",
+    "qui",
+    "sex",
+  ]);
+  const [novaHoraInicio, setNovaHoraInicio] = useState("12:00");
+  const [novaHoraFim, setNovaHoraFim] = useState("13:00");
+
+  const [savedToast, setSavedToast] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
+
+  const hydrateFromConfig = (c: ConfiguracoesPersonal) => {
+    setNomePersonal(c.nomePersonal ?? "");
+    setFotoUrl(c.fotoUrl ?? "");
+    setChavePix(c.chavePix ?? "");
+    setCustoKm(formatCurrencyInput(c.custoKmDeslocamento ?? 1.2) || "1,20");
+    setVelocidade(String(c.velocidadeMediaUrbana ?? 25));
+    setGoogleMapsApiKey(c.googleMapsApiKey ?? "");
+
+    const j = c.jornadaSemanal ?? buildDefaultJornadaSemanal();
+    setJornadaSemanal(j);
+    setAtalhoInicio(j.seg?.inicio ?? "06:00");
+    setAtalhoFim(j.seg?.fim ?? "21:00");
+    setAtalhoMeta(String(j.seg?.metaHoras ?? 8));
+    setBlocosRotina(c.blocosRotina ?? []);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setSavedToast(false);
+    setResetDone(false);
+    setAtalhoApplied(false);
+    setAddingBloco(false);
+    setCanInstallPwa(Boolean(getDeferredInstallPrompt()));
+    getConfiguracoes().then(hydrateFromConfig);
+
+    if (isSupabaseConfigured && supabase) {
+      supabase.auth.getSession().then(({ data }) => {
+        setIsLoggedIn(Boolean(data.session));
+      });
+    } else {
+      setIsLoggedIn(false);
+    }
+
+    return subscribeInstallPrompt(() => {
+      setCanInstallPwa(Boolean(getDeferredInstallPrompt()));
+    });
+  }, [open]);
+
+  function buildPayload(
+    overrides?: Partial<ConfiguracoesPersonal>
+  ): ConfiguracoesPersonal {
+    const parsedCusto = parseCurrencyInput(custoKm);
+    const parsedVel = parseFloat(velocidade.replace(",", "."));
+    const j = overrides?.jornadaSemanal ?? jornadaSemanal;
+
+    const diasAtivos = DIAS_SEMANA_LISTA.map((d) => d.key).filter(
+      (key) => j[key]?.ativo
+    );
+
+    return {
+      nomePersonal: nomePersonal.trim() || "Personal",
+      fotoUrl: fotoUrl.trim() || undefined,
+      chavePix: chavePix.trim(),
+      custoKmDeslocamento:
+        Number.isFinite(parsedCusto) && parsedCusto >= 0 ? parsedCusto : 1.2,
+      velocidadeMediaUrbana:
+        Number.isFinite(parsedVel) && parsedVel > 0 ? parsedVel : 25,
+      googleMapsApiKey: googleMapsApiKey.trim() || undefined,
+      diasTrabalho: diasAtivos.length > 0 ? diasAtivos : ["seg"],
+      horarioInicioExpediente: j.seg?.inicio || "06:00",
+      horarioFimExpediente: j.seg?.fim || "21:00",
+      metaHorasDiarias: j.seg?.metaHoras || 8,
+      jornadaSemanal: j,
+      blocosRotina,
+      ...overrides,
+    };
+  }
+
+  function updateDia(diaKey: DiaSemanaKey, patch: Partial<JornadaDia>) {
+    setJornadaSemanal((prev) => ({
+      ...prev,
+      [diaKey]: {
+        ...prev[diaKey],
+        ...patch,
+      },
+    }));
+  }
+
+  function handleAplicarDiasUteis() {
+    const meta = Math.max(1, Math.min(16, parseInt(atalhoMeta, 10) || 8));
+    setJornadaSemanal((prev) => {
+      const next = { ...prev };
+      (["seg", "ter", "qua", "qui", "sex"] as DiaSemanaKey[]).forEach((d) => {
+        next[d] = {
+          ativo: true,
+          inicio: atalhoInicio || "06:00",
+          fim: atalhoFim || "21:00",
+          metaHoras: meta,
+        };
+      });
+      return next;
+    });
+    setAtalhoApplied(true);
+    setTimeout(() => setAtalhoApplied(false), 1800);
+  }
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await compressProfilePhoto(file);
+      setFotoUrl(base64);
+    } catch {
+      // ignora falha de leitura
+    }
+  }
+
+  function toggleDiaNovoBloco(dia: DiaSemanaKey) {
+    setNovosDias((prev) =>
+      prev.includes(dia) ? prev.filter((d) => d !== dia) : [...prev, dia]
+    );
+  }
+
+  function applyAtalho(atalho: (typeof ATALHOS_ROTINA)[number]) {
+    setNovoTitulo(atalho.titulo);
+    setNovaCategoria(atalho.categoria);
+    setNovaHoraInicio(atalho.horaInicio);
+    setNovaHoraFim(atalho.horaFim);
+    setNovosDias([...atalho.diasSemana]);
+    setAddingBloco(true);
+  }
+
+  async function handleToggleBlocoAtivo(id: string) {
+    const updatedBlocos = blocosRotina.map((b) =>
+      b.id === id ? { ...b, ativo: !b.ativo } : b
+    );
+    setBlocosRotina(updatedBlocos);
+    await saveConfiguracoes(buildPayload({ blocosRotina: updatedBlocos }));
+  }
+
+  async function handleDeleteBloco(id: string) {
+    const updatedBlocos = blocosRotina.filter((b) => b.id !== id);
+    setBlocosRotina(updatedBlocos);
+    await saveConfiguracoes(buildPayload({ blocosRotina: updatedBlocos }));
+  }
+
+  async function handleAddBloco(e: React.FormEvent) {
+    e.preventDefault();
+    if (!novoTitulo.trim() || novosDias.length === 0) return;
+
+    const novo: BlocoRotina = {
+      id: `rot-${Date.now()}`,
+      titulo: novoTitulo.trim(),
+      categoria: novaCategoria,
+      diasSemana: novosDias,
+      horaInicio: novaHoraInicio,
+      horaFim: novaHoraFim,
+      ativo: true,
+    };
+
+    const updatedBlocos = [...blocosRotina, novo];
+    setBlocosRotina(updatedBlocos);
+    await saveConfiguracoes(buildPayload({ blocosRotina: updatedBlocos }));
+    setAddingBloco(false);
+    setNovoTitulo("");
+  }
+
+  async function handleSaveAll(e: React.FormEvent) {
+    e.preventDefault();
+    await saveConfiguracoes(buildPayload());
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2000);
+  }
+
+  async function handleReset() {
+    await resetDatabase();
+    const fresh = await getConfiguracoes();
+    hydrateFromConfig(fresh);
+    setResetDone(true);
+    setTimeout(() => setResetDone(false), 2200);
+  }
+
+  async function handleInstallPwa() {
+    const promptEvt = getDeferredInstallPrompt();
+    if (!promptEvt) return;
+    await promptEvt.prompt();
+    await promptEvt.userChoice;
+    clearDeferredInstallPrompt();
+  }
+
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    onClose();
+    router.replace("/login");
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Meu Personal & Rotina"
+      subtitle="Foto de perfil, jornada dia a dia e horários protegidos"
+    >
+      <div className="space-y-6">
+        {/* Foto de Perfil do Personal */}
+        <div className="flex items-center gap-3.5 rounded-2xl bg-canvas p-3.5">
+          {fotoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={fotoUrl}
+              alt={nomePersonal || "Personal"}
+              className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-emerald-brand/40"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-forest text-base font-bold text-mint-soft ring-2 ring-emerald-brand/35">
+              {getInitials(nomePersonal || "TP")}
+            </div>
+          )}
+
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                leftIcon={<Upload className="h-3.5 w-3.5" />}
+              >
+                Foto de perfil
+              </Button>
+              {fotoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setFotoUrl("")}
+                  aria-label="Remover foto de perfil"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-ink-muted hover:text-amber-brand transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <input
+              type="url"
+              value={fotoUrl.startsWith("data:") ? "" : fotoUrl}
+              onChange={(e) => setFotoUrl(e.target.value)}
+              placeholder="Ou cole a URL da sua foto"
+              className="w-full rounded-lg bg-surface px-2.5 py-1.5 text-xs text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/30"
+            />
+          </div>
+        </div>
+
+        {/* BLOCO 1 — Minha Jornada (Atalho Seg–Sex + 7 dias individuais) */}
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-mint-soft text-xs font-bold text-emerald-brand">
+              1
+            </span>
+            <h3 className="text-sm font-bold text-ink-primary">
+              Minha Jornada
+            </h3>
+          </div>
+
+          {/* Atalho rápido para Dias Úteis */}
+          <Card variant="soft" padding="sm" className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-forest">
+                Atalho rápido para dias úteis
+              </span>
+              {atalhoApplied && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-brand">
+                  <Check className="h-3 w-3" />
+                  Aplicado!
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-ink-secondary">
+                  Início
+                </label>
+                <input
+                  type="time"
+                  value={atalhoInicio}
+                  onChange={(e) => setAtalhoInicio(e.target.value)}
+                  className="w-full rounded-xl bg-surface px-2 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-ink-secondary">
+                  Fim
+                </label>
+                <input
+                  type="time"
+                  value={atalhoFim}
+                  onChange={(e) => setAtalhoFim(e.target.value)}
+                  className="w-full rounded-xl bg-surface px-2 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-ink-secondary">
+                  Meta (h)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="16"
+                  value={atalhoMeta}
+                  onChange={(e) => setAtalhoMeta(e.target.value)}
+                  className="w-full rounded-xl bg-surface px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
+                />
+              </div>
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              fullWidth
+              onClick={handleAplicarDiasUteis}
+              leftIcon={<Wand2 className="h-3.5 w-3.5" />}
+              className="bg-surface border-emerald-brand/30"
+            >
+              Aplicar a Seg–Sex
+            </Button>
+          </Card>
+
+          {/* Lista compacta e individual dos 7 dias */}
+          <div className="space-y-1.5">
+            {DIAS_SEMANA_LISTA.map((d) => {
+              const dia = jornadaSemanal[d.key];
+              return (
+                <div
+                  key={d.key}
+                  className={[
+                    "flex items-center gap-2 rounded-2xl px-3 py-2 transition-colors",
+                    dia.ativo ? "bg-canvas" : "bg-canvas/50 opacity-60",
+                  ].join(" ")}
+                >
+                  {/* Toggle + Nome do dia */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dia.ativo}
+                    aria-label={`Ativar ${d.labelCompleto}`}
+                    onClick={() => updateDia(d.key, { ativo: !dia.ativo })}
+                    className={[
+                      "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                      dia.ativo ? "bg-emerald-brand" : "bg-ink-muted/40",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform",
+                        dia.ativo ? "translate-x-4" : "translate-x-1",
+                      ].join(" ")}
+                    />
+                  </button>
+
+                  <span className="w-14 shrink-0 text-xs font-semibold text-ink-primary">
+                    {d.labelCompleto}
+                  </span>
+
+                  <input
+                    type="time"
+                    disabled={!dia.ativo}
+                    value={dia.inicio}
+                    onChange={(e) =>
+                      updateDia(d.key, { inicio: e.target.value })
+                    }
+                    className="w-[74px] rounded-lg bg-surface px-1.5 py-1 text-[11px] font-semibold tabular-nums text-ink-primary disabled:opacity-50"
+                  />
+
+                  <span className="text-[10px] text-ink-muted">–</span>
+
+                  <input
+                    type="time"
+                    disabled={!dia.ativo}
+                    value={dia.fim}
+                    onChange={(e) => updateDia(d.key, { fim: e.target.value })}
+                    className="w-[74px] rounded-lg bg-surface px-1.5 py-1 text-[11px] font-semibold tabular-nums text-ink-primary disabled:opacity-50"
+                  />
+
+                  <div className="ml-auto flex items-center gap-0.5 shrink-0">
+                    <input
+                      type="number"
+                      min="1"
+                      max="16"
+                      disabled={!dia.ativo}
+                      value={dia.metaHoras}
+                      onChange={(e) =>
+                        updateDia(d.key, {
+                          metaHoras: Math.max(
+                            1,
+                            Math.min(16, parseInt(e.target.value, 10) || 1)
+                          ),
+                        })
+                      }
+                      aria-label={`Meta de horas de ${d.labelCompleto}`}
+                      className="w-10 rounded-lg bg-surface px-1.5 py-1 text-center text-[11px] font-bold tabular-nums text-forest disabled:opacity-50"
+                    />
+                    <span className="text-[10px] font-medium text-ink-muted">
+                      h
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* BLOCO 2 — Rotina Pessoal & Horários Protegidos */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-sand-warm text-xs font-bold text-amber-brand">
+                2
+              </span>
+              <h3 className="text-sm font-bold text-ink-primary">
+                Rotina Pessoal & Horários Protegidos
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAddingBloco((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-brand hover:underline"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {addingBloco ? "Fechar" : "Adicionar"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {ATALHOS_ROTINA.map((atalho) => (
+              <button
+                key={atalho.label}
+                type="button"
+                onClick={() => applyAtalho(atalho)}
+                className="rounded-full bg-sand-warm px-3 py-1 text-xs font-semibold text-amber-dark border border-sand-border/80 hover:bg-sand-warm/75 transition-colors"
+              >
+                {atalho.label}
+              </button>
+            ))}
+          </div>
+
+          {addingBloco && (
+            <form
+              onSubmit={handleAddBloco}
+              className="rounded-2xl bg-canvas p-3.5 space-y-3 border border-mint-border/70"
+            >
+              <input
+                type="text"
+                value={novoTitulo}
+                onChange={(e) => setNovoTitulo(e.target.value)}
+                placeholder="Ex: Almoço, Buscar filho, Meu treino..."
+                className="w-full rounded-xl bg-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+              />
+
+              <div className="grid grid-cols-7 gap-1">
+                {DIAS_SEMANA_LISTA.map((d) => {
+                  const active = novosDias.includes(d.key);
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() => toggleDiaNovoBloco(d.key)}
+                      className={[
+                        "rounded-lg py-1.5 text-[10px] font-semibold transition-colors",
+                        active
+                          ? "bg-emerald-brand text-white"
+                          : "bg-surface text-ink-muted",
+                      ].join(" ")}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="time"
+                  value={novaHoraInicio}
+                  onChange={(e) => setNovaHoraInicio(e.target.value)}
+                  className="rounded-xl bg-surface px-3 py-2 text-xs font-semibold tabular-nums text-ink-primary"
+                />
+                <input
+                  type="time"
+                  value={novaHoraFim}
+                  onChange={(e) => setNovaHoraFim(e.target.value)}
+                  className="rounded-xl bg-surface px-3 py-2 text-xs font-semibold tabular-nums text-ink-primary"
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  fullWidth
+                  onClick={() => setAddingBloco(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  fullWidth
+                  className="bg-emerald-brand hover:bg-emerald-hover"
+                >
+                  Salvar compromisso
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {blocosRotina.length === 0 ? (
+            <div className="rounded-2xl bg-canvas p-4 text-center text-xs text-ink-secondary">
+              Nenhum horário protegido cadastrado. Use os atalhos acima para
+              proteger seu almoço ou descanso.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {blocosRotina.map((bloco) => (
+                <div
+                  key={bloco.id}
+                  className={[
+                    "rounded-2xl border p-3 transition-opacity",
+                    bloco.ativo
+                      ? "bg-sand-warm/65 border-sand-border/80"
+                      : "bg-canvas border-transparent opacity-60",
+                  ].join(" ")}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-amber-brand">
+                        {getCategoriaIcon(bloco.categoria)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink-primary">
+                          {bloco.titulo}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 text-xs font-medium tabular-nums text-amber-dark">
+                          <Clock className="h-3 w-3" />
+                          {bloco.horaInicio} – {bloco.horaFim}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {bloco.diasSemana.map((dia) => (
+                            <span
+                              key={dia}
+                              className="rounded-md bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-secondary"
+                            >
+                              {dia}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={bloco.ativo}
+                        aria-label={`Alternar ${bloco.titulo}`}
+                        onClick={() => handleToggleBlocoAtivo(bloco.id)}
+                        className={[
+                          "relative inline-flex h-6 w-10 items-center rounded-full transition-colors",
+                          bloco.ativo ? "bg-emerald-brand" : "bg-ink-muted/40",
+                        ].join(" ")}
+                      >
+                        <span
+                          className={[
+                            "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
+                            bloco.ativo ? "translate-x-5" : "translate-x-1",
+                          ].join(" ")}
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBloco(bloco.id)}
+                        aria-label={`Excluir ${bloco.titulo}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface/80 text-ink-muted hover:text-amber-dark"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-brand shrink-0" />
+            <span>
+              Horários protegidos ativos nunca são sugeridos pelo Motor de
+              Encaixe.
+            </span>
+          </div>
+        </section>
+
+        {/* BLOCO 3 — Dados Profissionais & Integrações */}
+        <form onSubmit={handleSaveAll} className="space-y-3.5">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-mint-soft text-xs font-bold text-emerald-brand">
+              3
+            </span>
+            <h3 className="text-sm font-bold text-ink-primary">
+              Dados Profissionais & Integrações
+            </h3>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <User className="h-3.5 w-3.5 text-emerald-brand" />
+              Nome do Personal
+            </label>
+            <input
+              type="text"
+              value={nomePersonal}
+              onChange={(e) => setNomePersonal(e.target.value)}
+              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <KeyRound className="h-3.5 w-3.5 text-emerald-brand" />
+              Chave Pix (usada nas cobranças)
+            </label>
+            <input
+              type="text"
+              value={chavePix}
+              onChange={(e) => setChavePix(e.target.value)}
+              placeholder="CPF, e-mail, celular ou chave aleatória"
+              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                <Car className="h-3.5 w-3.5 text-emerald-brand" />
+                Custo por km
+              </label>
+              <CurrencyInput
+                value={custoKm}
+                onChange={setCustoKm}
+                placeholder="1,20"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                <Clock className="h-3.5 w-3.5 text-emerald-brand" />
+                Velocidade (km/h)
+              </label>
+              <input
+                type="number"
+                min="5"
+                max="120"
+                value={velocidade}
+                onChange={(e) => setVelocidade(e.target.value)}
+                className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <MapIcon className="h-3.5 w-3.5 text-emerald-brand" />
+              Chave API Google Maps (opcional)
+            </label>
+            <input
+              type="password"
+              value={googleMapsApiKey}
+              onChange={(e) => setGoogleMapsApiKey(e.target.value)}
+              placeholder="Ativa trânsito ao vivo na Agenda"
+              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+
+          <Button
+            type="submit"
+            variant={savedToast ? "secondary" : "primary"}
+            size="lg"
+            fullWidth
+            leftIcon={
+              savedToast ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )
+            }
+            className={
+              savedToast ? "" : "bg-emerald-brand hover:bg-emerald-hover"
+            }
+          >
+            {savedToast ? "Alterações salvas!" : "Salvar rotina e dados"}
+          </Button>
+        </form>
+
+        {/* Card Instalar aplicativo no celular (PWA) */}
+        <div className="rounded-2xl bg-mint-soft/75 border border-mint-border/80 p-4 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-emerald-brand shadow-sm">
+              <Smartphone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-forest">
+                Instalar aplicativo no celular
+              </p>
+              <p className="mt-0.5 text-[11px] text-ink-secondary leading-relaxed">
+                Abra o Rota Fit em tela cheia sem barra do navegador.
+              </p>
+            </div>
+          </div>
+
+          {canInstallPwa && (
+            <Button
+              variant="primary"
+              size="sm"
+              fullWidth
+              onClick={handleInstallPwa}
+              leftIcon={<Download className="h-3.5 w-3.5" />}
+              className="bg-emerald-brand hover:bg-emerald-hover"
+            >
+              Instalar agora no Android
+            </Button>
+          )}
+
+          <div className="space-y-1 text-[11px] text-ink-secondary">
+            <p>
+              <strong className="text-forest">Android (Chrome):</strong> toque
+              em <em>⋮</em> → <em>Instalar aplicativo</em>.
+            </p>
+            <p>
+              <strong className="text-forest">iPhone (Safari):</strong> toque em{" "}
+              <em>Compartilhar</em> → <em>Adicionar à Tela de Início</em>.
+            </p>
+          </div>
+        </div>
+
+        {/* Rodapé discreto: Reset de dados de teste */}
+        <div className="rounded-2xl bg-canvas p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-ink-primary">
+              Ambiente de testes
+            </p>
+            <p className="text-[11px] text-ink-muted">
+              Restaura o seed inicial completo
+            </p>
+          </div>
+          <Button
+            variant={resetDone ? "secondary" : "warm"}
+            size="sm"
+            onClick={handleReset}
+            leftIcon={
+              resetDone ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )
+            }
+          >
+            {resetDone ? "Restaurado!" : "Resetar dados"}
+          </Button>
+        </div>
+
+        {isLoggedIn && (
+          <Button
+            variant="ghost"
+            size="md"
+            fullWidth
+            onClick={handleSignOut}
+            leftIcon={<LogOut className="h-4 w-4 text-amber-brand" />}
+            className="text-amber-dark hover:bg-sand-warm"
+          >
+            Sair da conta
+          </Button>
+        )}
+      </div>
+    </Modal>
+  );
+}

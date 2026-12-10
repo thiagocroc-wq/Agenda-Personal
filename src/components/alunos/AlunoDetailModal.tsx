@@ -1,0 +1,487 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  MapPin,
+  Pencil,
+  MessageCircle,
+  Minus,
+  Plus,
+  Calendar,
+  Clock,
+  RefreshCw,
+  FileText,
+  StickyNote,
+  Check,
+  Wallet,
+  Link2,
+  Copy,
+  ExternalLink,
+  Sparkles,
+} from "lucide-react";
+import { Aluno, Aula, Local, Pagamento, StatusAula } from "@/types";
+import {
+  ajustarCreditosReposicao,
+  atualizarObservacoesGeraisAluno,
+} from "@/services/database";
+import {
+  buildWhatsappUrl,
+  formatCurrency,
+  formatPlanoLabel,
+  formatPlanoResumo,
+  formatShortDate,
+  formatTime,
+  formatWhatsappMask,
+  getCompetenciaAtual,
+} from "@/lib/format";
+import { Badge, BadgeVariant, Button, Card, Modal } from "@/components/ui";
+import { ExtratoAlunoModal } from "@/components/financeiro/ExtratoAlunoModal";
+import { AlunoAvatar } from "./AlunoAvatar";
+
+interface AlunoDetailModalProps {
+  open: boolean;
+  onClose: () => void;
+  aluno: Aluno | null;
+  local?: Local;
+  locaisMap: Map<string, Local>;
+  aulasAluno: Aula[];
+  pagamentoAtual?: Pagamento | null;
+  onEdit: (aluno: Aluno) => void;
+  onOpenCobranca?: (pagamento: Pagamento, aluno: Aluno) => void;
+  onOpenReposicao?: (aluno: Aluno) => void;
+}
+
+const STATUS_BADGE: Record<StatusAula, { label: string; variant: BadgeVariant }> =
+  {
+    agendada: { label: "Agendada", variant: "neutral" },
+    realizada: { label: "Realizada", variant: "positive" },
+    falta_cobrada: { label: "Falta cobrada", variant: "warning" },
+    falta_repor: { label: "Falta a repor", variant: "warning" },
+    cancelada_personal: { label: "Cancelada", variant: "warning" },
+  };
+
+export function AlunoDetailModal({
+  open,
+  onClose,
+  aluno,
+  local,
+  locaisMap,
+  aulasAluno,
+  pagamentoAtual,
+  onEdit,
+  onOpenCobranca,
+  onOpenReposicao,
+}: AlunoDetailModalProps) {
+  const [extratoOpen, setExtratoOpen] = useState(false);
+  const [linkMenuOpen, setLinkMenuOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [notaDraft, setNotaDraft] = useState("");
+  const [notaSaved, setNotaSaved] = useState(false);
+
+  useEffect(() => {
+    if (!open || !aluno) return;
+    setNotaDraft(aluno.observacoesGerais ?? "");
+    setNotaSaved(false);
+    setLinkMenuOpen(false);
+    setLinkCopied(false);
+  }, [open, aluno]);
+
+  if (!aluno) return null;
+
+  const ultimasAulas = [...aulasAluno]
+    .sort(
+      (a, b) =>
+        new Date(b.dataHoraInicio).getTime() -
+        new Date(a.dataHoraInicio).getTime()
+    )
+    .slice(0, 6);
+
+  const isPendenteOuAtrasado =
+    pagamentoAtual &&
+    (pagamentoAtual.status === "pendente" ||
+      pagamentoAtual.status === "atrasado");
+
+  const statusFinanceiroLabel =
+    pagamentoAtual?.status === "atrasado"
+      ? "Atrasado"
+      : pagamentoAtual?.status === "pendente"
+        ? "Pendente"
+        : "Em dia";
+
+  const notaChanged =
+    notaDraft.trim() !== (aluno.observacoesGerais ?? "").trim();
+
+  async function handleAjusteCredito(delta: number) {
+    if (!aluno) return;
+    await ajustarCreditosReposicao(aluno.id, delta);
+  }
+
+  async function handleSaveNota() {
+    if (!aluno) return;
+    await atualizarObservacoesGeraisAluno(aluno.id, notaDraft);
+    setNotaSaved(true);
+    setTimeout(() => setNotaSaved(false), 1800);
+  }
+
+  function getPublicLinkUrl(): string {
+    if (!aluno) return "";
+    const token = aluno.tokenPublico || aluno.id;
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    return `${origin}/aluno/${token}`;
+  }
+
+  async function handleCopyPublicLink() {
+    try {
+      await navigator.clipboard.writeText(getPublicLinkUrl());
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkCopied(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Perfil do aluno"
+      subtitle={formatWhatsappMask(aluno.whatsapp)}
+    >
+      <div className="space-y-4">
+        {/* Cabeçalho do aluno */}
+        <div className="flex items-center gap-3.5">
+          <AlunoAvatar nome={aluno.nome} fotoUrl={aluno.fotoUrl} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-lg font-bold tracking-tight text-ink-primary">
+                {aluno.nome}
+              </h3>
+              <Badge variant={aluno.status === "ativo" ? "positive" : "neutral"}>
+                {aluno.status === "ativo" ? "Ativo" : "Inativo"}
+              </Badge>
+            </div>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-secondary">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
+              <span className="truncate">{local?.nome ?? "Sem local padrão"}</span>
+            </p>
+          </div>
+        </div>
+
+        {/* Status financeiro do mês atual */}
+        <div
+          className={[
+            "flex items-center justify-between gap-2 rounded-2xl px-4 py-3 border",
+            isPendenteOuAtrasado
+              ? "bg-sand-warm border-sand-border"
+              : "bg-mint-soft/75 border-mint-border/70",
+          ].join(" ")}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Wallet
+              className={[
+                "h-4 w-4 shrink-0",
+                isPendenteOuAtrasado
+                  ? "text-amber-brand"
+                  : "text-emerald-brand",
+              ].join(" ")}
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-ink-secondary">
+                Financeiro do mês
+              </p>
+              <div className="mt-0.5 flex items-center gap-2">
+                <Badge variant={isPendenteOuAtrasado ? "warning" : "positive"}>
+                  {statusFinanceiroLabel}
+                </Badge>
+                {pagamentoAtual && (
+                  <span className="text-xs font-semibold tabular-nums text-ink-primary">
+                    {formatCurrency(pagamentoAtual.valor)}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {isPendenteOuAtrasado && pagamentoAtual && onOpenCobranca && (
+            <Button
+              variant="warm"
+              size="sm"
+              onClick={() => onOpenCobranca(pagamentoAtual, aluno)}
+              className="bg-surface/90"
+            >
+              Cobrar
+            </Button>
+          )}
+        </div>
+
+        {/* Foco / Observação rápida (editável inline) */}
+        <div className="rounded-2xl bg-canvas p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-primary">
+              <StickyNote className="h-3.5 w-3.5 text-emerald-brand" />
+              Foco / Observação rápida
+            </label>
+            {notaSaved && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-brand">
+                <Check className="h-3 w-3" />
+                Salvo
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={notaDraft}
+              onChange={(e) => setNotaDraft(e.target.value)}
+              placeholder="Ex: Hipertrofia • Atenção joelho esquerdo"
+              className="flex-1 rounded-xl bg-surface px-3 py-2 text-xs text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+            {notaChanged && (
+              <Button variant="secondary" size="sm" onClick={handleSaveNota}>
+                Salvar
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Dados do plano */}
+        <Card variant="soft" padding="md" className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-ink-secondary">Plano</span>
+            <span className="font-semibold text-forest">
+              {formatPlanoLabel(aluno.tipoPlano)} •{" "}
+              <span className="tabular-nums">
+                {formatPlanoResumo(
+                  aluno.tipoPlano,
+                  aluno.valorPlano,
+                  aluno.aulasNoPacote
+                )}
+              </span>
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-ink-secondary">Vencimento / Cancelamento</span>
+            <span className="font-medium tabular-nums text-forest">
+              Dia {aluno.diaVencimento} • {aluno.regraCancelamentoHoras}h antes
+            </span>
+          </div>
+        </Card>
+
+        {/* Créditos de reposição */}
+        <div className="rounded-2xl bg-sand-warm px-4 py-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-amber-brand shadow-sm">
+                <RefreshCw className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-medium text-amber-dark">
+                  Créditos de reposição
+                </p>
+                <p className="text-base font-bold tabular-nums leading-tight text-ink-primary">
+                  {aluno.creditosReposicao}{" "}
+                  <span className="text-xs font-medium text-ink-secondary">
+                    {aluno.creditosReposicao === 1 ? "aula" : "aulas"}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleAjusteCredito(-1)}
+                disabled={aluno.creditosReposicao <= 0}
+                aria-label="Diminuir crédito de reposição"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-ink-primary shadow-sm transition-colors hover:bg-canvas disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAjusteCredito(1)}
+                aria-label="Adicionar crédito de reposição"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-brand text-white shadow-sm transition-colors hover:bg-emerald-hover"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {aluno.creditosReposicao > 0 && onOpenReposicao && (
+            <Button
+              variant="primary"
+              size="sm"
+              fullWidth
+              onClick={() => onOpenReposicao(aluno)}
+              leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+              className="bg-emerald-brand hover:bg-emerald-hover"
+            >
+              Agendar reposição
+            </Button>
+          )}
+        </div>
+
+        {/* Histórico das últimas aulas */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              Últimas aulas
+            </h4>
+            <span className="text-xs text-ink-muted tabular-nums">
+              {aulasAluno.length} registradas
+            </span>
+          </div>
+
+          {ultimasAulas.length === 0 ? (
+            <div className="rounded-2xl bg-canvas p-3.5 text-center text-xs text-ink-secondary">
+              Nenhuma aula registrada para este aluno ainda.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {ultimasAulas.map((aula) => {
+                const badge = STATUS_BADGE[aula.status];
+                const aulaLocal =
+                  locaisMap.get(aula.localId) ??
+                  (aluno.localPadraoId
+                    ? locaisMap.get(aluno.localPadraoId)
+                    : undefined) ??
+                  local;
+                return (
+                  <div
+                    key={aula.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3 w-3 text-emerald-brand" />
+                          {formatShortDate(aula.dataHoraInicio)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-ink-secondary">
+                          <Clock className="h-3 w-3" />
+                          {formatTime(aula.dataHoraInicio)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                        {aulaLocal?.nome ?? "Local não definido"}
+                      </p>
+                    </div>
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Ações */}
+        <div className="space-y-2 pt-1">
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              onClick={() => setExtratoOpen(true)}
+              leftIcon={<FileText className="h-3.5 w-3.5 text-emerald-brand" />}
+              className="bg-canvas hover:bg-mint-soft/70 text-forest"
+            >
+              Resumo do mês
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              onClick={() => setLinkMenuOpen((v) => !v)}
+              leftIcon={<Link2 className="h-3.5 w-3.5 text-emerald-brand" />}
+              className="bg-canvas hover:bg-mint-soft/70 text-forest"
+            >
+              Link do aluno
+            </Button>
+          </div>
+
+          {linkMenuOpen && (
+            <div className="rounded-2xl bg-mint-soft/75 border border-mint-border p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-forest">
+                Link público de acompanhamento (sem login)
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  fullWidth
+                  onClick={handleCopyPublicLink}
+                  leftIcon={
+                    linkCopied ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )
+                  }
+                >
+                  {linkCopied ? "Copiado!" : "Copiar link"}
+                </Button>
+                <a
+                  href={buildWhatsappUrl(
+                    aluno.whatsapp,
+                    `Oi ${aluno.nome.split(" ")[0]}! Aqui está o seu link para acompanhar próximas aulas, créditos de reposição e mensalidade: ${getPublicLinkUrl()}`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-brand px-3 text-xs font-semibold text-white hover:bg-emerald-hover transition-colors"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Enviar no WhatsApp
+                </a>
+              </div>
+              <a
+                href={`/aluno/${aluno.tokenPublico || aluno.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1 pt-0.5 text-[11px] font-semibold text-emerald-brand hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Visualizar página do aluno
+              </a>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              variant="secondary"
+              size="md"
+              fullWidth
+              onClick={() => onEdit(aluno)}
+              leftIcon={<Pencil className="h-4 w-4" />}
+            >
+              Editar aluno
+            </Button>
+            <a
+              href={buildWhatsappUrl(
+                aluno.whatsapp,
+                `Olá ${aluno.nome.split(" ")[0]}, tudo bem?`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-hover"
+            >
+              <MessageCircle className="h-4 w-4" />
+              WhatsApp
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <ExtratoAlunoModal
+        open={extratoOpen}
+        onClose={() => setExtratoOpen(false)}
+        aluno={aluno}
+        competenciaMes={getCompetenciaAtual()}
+        aulas={aulasAluno}
+        pagamento={pagamentoAtual ?? null}
+      />
+    </Modal>
+  );
+}

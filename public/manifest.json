@@ -1,0 +1,25 @@
+{
+  "name": "Rota Fit — Gestão para Personal Trainers",
+  "short_name": "Rota Fit",
+  "description": "Gestão de agenda, rotas e finanças para personal trainers presenciais.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1F5F3",
+  "theme_color": "#123B2D",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

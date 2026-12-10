@@ -1,0 +1,398 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { CalendarPlus, Coffee, Repeat } from "lucide-react";
+import { Aluno, Aula, BloqueioHorario, Local } from "@/types";
+import { saveAulas, saveBloqueio } from "@/services/database";
+import { addDays, dateKeyToDate } from "@/lib/format";
+import { Button, Modal } from "@/components/ui";
+
+interface AgendarModalProps {
+  open: boolean;
+  onClose: () => void;
+  defaultDateKey: string;
+  initialTime?: string;
+  initialDuration?: number;
+  initialLocalId?: string;
+  alunos: Aluno[];
+  locais: Local[];
+}
+
+const DURACAO_PRESETS = [45, 60, 90];
+const BLOQUEIO_PRESETS = ["Almoço", "Feriado", "Compromisso pessoal"];
+
+function buildIsoFromDateAndTime(dateKey: string, timeStr: string): string {
+  const base = dateKeyToDate(dateKey);
+  const [hours, minutes] = timeStr.split(":").map(Number);
+  base.setHours(hours || 0, minutes || 0, 0, 0);
+  return base.toISOString();
+}
+
+export function AgendarModal({
+  open,
+  onClose,
+  defaultDateKey,
+  initialTime,
+  initialDuration,
+  initialLocalId,
+  alunos,
+  locais,
+}: AgendarModalProps) {
+  const [tab, setTab] = useState<"aula" | "bloqueio">("aula");
+  const [error, setError] = useState("");
+
+  // Campos Aula
+  const [alunoId, setAlunoId] = useState("");
+  const [localId, setLocalId] = useState("");
+  const [data, setData] = useState(defaultDateKey);
+  const [horario, setHorario] = useState("08:00");
+  const [duracao, setDuracao] = useState("60");
+  const [observacoes, setObservacoes] = useState("");
+  const [repetir4Semanas, setRepetir4Semanas] = useState(false);
+
+  // Campos Bloqueio
+  const [tituloBloqueio, setTituloBloqueio] = useState("Almoço");
+
+  const alunosAtivos = alunos.filter((a) => a.status === "ativo");
+
+  useEffect(() => {
+    if (!open) return;
+    setError("");
+    setTab("aula");
+    setData(defaultDateKey);
+    setHorario(initialTime || "08:00");
+    setDuracao(String(initialDuration || 60));
+    setObservacoes("");
+    setRepetir4Semanas(false);
+    setTituloBloqueio("Almoço");
+
+    const primeiroAluno = alunosAtivos[0] ?? alunos[0];
+    if (primeiroAluno) {
+      setAlunoId(primeiroAluno.id);
+      setLocalId(
+        initialLocalId || primeiroAluno.localPadraoId || locais[0]?.id || ""
+      );
+    } else {
+      setAlunoId("");
+      setLocalId(initialLocalId || locais[0]?.id || "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultDateKey, initialTime, initialDuration, initialLocalId, alunos, locais]);
+
+  function handleAlunoChange(newAlunoId: string) {
+    setAlunoId(newAlunoId);
+    const chosen = alunos.find((a) => a.id === newAlunoId);
+    if (chosen?.localPadraoId) {
+      setLocalId(chosen.localPadraoId);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+
+    if (!data || !horario) {
+      setError("Informe a data e o horário.");
+      return;
+    }
+
+    const duracaoMinutos = Math.max(15, parseInt(duracao, 10) || 60);
+
+    if (tab === "aula") {
+      if (!alunoId) {
+        setError("Selecione um aluno para agendar.");
+        return;
+      }
+      if (!localId) {
+        setError("Selecione o local da aula.");
+        return;
+      }
+
+      const baseDate = dateKeyToDate(data);
+      const [h, m] = horario.split(":").map(Number);
+      baseDate.setHours(h || 0, m || 0, 0, 0);
+
+      const totalOcorrencias = repetir4Semanas ? 4 : 1;
+      const now = Date.now();
+      const novasAulas: Aula[] = Array.from(
+        { length: totalOcorrencias },
+        (_, idx) => {
+          const dataAula = addDays(baseDate, idx * 7);
+          return {
+            id: `aul-${now}-${idx}`,
+            alunoId,
+            localId,
+            dataHoraInicio: dataAula.toISOString(),
+            duracaoMinutos,
+            status: "agendada",
+            observacoes: observacoes.trim(),
+          };
+        }
+      );
+
+      await saveAulas(novasAulas);
+      onClose();
+      return;
+    }
+
+    // Bloqueio de horário
+    if (!tituloBloqueio.trim()) {
+      setError("Informe um título para o bloqueio (ex: Almoço).");
+      return;
+    }
+
+    const bloqueio: BloqueioHorario = {
+      id: `blq-${Date.now()}`,
+      titulo: tituloBloqueio.trim(),
+      dataHoraInicio: buildIsoFromDateAndTime(data, horario),
+      duracaoMinutos,
+      observacoes: observacoes.trim() || undefined,
+    };
+
+    await saveBloqueio(bloqueio);
+    onClose();
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Agendar na rotina"
+      subtitle="Adicione uma nova aula ou bloqueie um horário na agenda"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Seletor de tipo */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-canvas p-1">
+          <button
+            type="button"
+            onClick={() => setTab("aula")}
+            className={[
+              "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
+              tab === "aula"
+                ? "bg-surface text-forest shadow-sm"
+                : "text-ink-secondary hover:text-ink-primary",
+            ].join(" ")}
+          >
+            <CalendarPlus className="h-3.5 w-3.5 text-emerald-brand" />
+            Nova aula
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("bloqueio")}
+            className={[
+              "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
+              tab === "bloqueio"
+                ? "bg-surface text-forest shadow-sm"
+                : "text-ink-secondary hover:text-ink-primary",
+            ].join(" ")}
+          >
+            <Coffee className="h-3.5 w-3.5 text-amber-brand" />
+            Bloquear horário
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-xl bg-sand-warm px-3.5 py-2.5 text-xs font-medium text-amber-dark">
+            {error}
+          </div>
+        )}
+
+        {tab === "aula" ? (
+          <>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink-secondary">
+                Aluno
+              </label>
+              <select
+                value={alunoId}
+                onChange={(e) => handleAlunoChange(e.target.value)}
+                className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+              >
+                {alunos.length === 0 && (
+                  <option value="">Cadastre um aluno primeiro</option>
+                )}
+                {alunos.map((aluno) => (
+                  <option key={aluno.id} value={aluno.id}>
+                    {aluno.nome}
+                    {aluno.status === "inativo" ? " (Inativo)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink-secondary">
+                Local / Academia
+              </label>
+              <select
+                value={localId}
+                onChange={(e) => setLocalId(e.target.value)}
+                className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+              >
+                {locais.length === 0 && (
+                  <option value="">Cadastre um local primeiro</option>
+                )}
+                {locais.map((local) => (
+                  <option key={local.id} value={local.id}>
+                    {local.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        ) : (
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-ink-secondary">
+              Motivo do bloqueio
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {BLOQUEIO_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setTituloBloqueio(preset)}
+                  className={[
+                    "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                    tituloBloqueio === preset
+                      ? "bg-sand-warm text-amber-dark border border-sand-border"
+                      : "bg-canvas text-ink-secondary hover:bg-sand-warm/60",
+                  ].join(" ")}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={tituloBloqueio}
+              onChange={(e) => setTituloBloqueio(e.target.value)}
+              placeholder="Ex: Almoço, Feriado, Consulta..."
+              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+        )}
+
+        {/* Data e horário */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ink-secondary">
+              Data
+            </label>
+            <input
+              type="date"
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+              className="w-full rounded-xl bg-canvas px-3 py-2.5 text-sm tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ink-secondary">
+              Horário
+            </label>
+            <input
+              type="time"
+              value={horario}
+              onChange={(e) => setHorario(e.target.value)}
+              className="w-full rounded-xl bg-canvas px-3 py-2.5 text-sm tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+            />
+          </div>
+        </div>
+
+        {/* Duração */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-ink-secondary">
+              Duração (minutos)
+            </label>
+            <div className="flex items-center gap-1.5">
+              {DURACAO_PRESETS.map((min) => (
+                <button
+                  key={min}
+                  type="button"
+                  onClick={() => setDuracao(String(min))}
+                  className={[
+                    "rounded-lg px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors",
+                    duracao === String(min)
+                      ? "bg-mint-soft text-emerald-brand"
+                      : "bg-canvas text-ink-muted hover:text-ink-primary",
+                  ].join(" ")}
+                >
+                  {min} min
+                </button>
+              ))}
+            </div>
+          </div>
+          <input
+            type="number"
+            min="15"
+            max="480"
+            step="5"
+            value={duracao}
+            onChange={(e) => setDuracao(e.target.value)}
+            className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm tabular-nums text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+          />
+        </div>
+
+        {/* Observações */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-ink-secondary">
+            Observações (opcional)
+          </label>
+          <input
+            type="text"
+            value={observacoes}
+            onChange={(e) => setObservacoes(e.target.value)}
+            placeholder={
+              tab === "aula"
+                ? "Ex: Treino A — foco em superiores"
+                : "Ex: Pausa entre turnos"
+            }
+            className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+          />
+        </div>
+
+        {/* Recorrência 4 semanas */}
+        {tab === "aula" && (
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-mint-soft/70 px-4 py-3 border border-mint-border/70">
+            <div className="flex items-center gap-2.5">
+              <Repeat className="h-4 w-4 text-emerald-brand shrink-0" />
+              <div>
+                <p className="text-xs font-semibold text-forest">
+                  Repetir semanalmente por 4 semanas
+                </p>
+                <p className="text-[11px] text-ink-secondary">
+                  Cria automaticamente as próximas 4 aulas neste dia e horário
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={repetir4Semanas}
+              onChange={(e) => setRepetir4Semanas(e.target.checked)}
+              className="h-4 w-4 accent-emerald-brand rounded"
+            />
+          </label>
+        )}
+
+        <div className="flex gap-2.5 pt-2">
+          <Button variant="ghost" size="md" fullWidth onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            fullWidth
+            className="bg-emerald-brand hover:bg-emerald-hover"
+          >
+            {tab === "aula"
+              ? repetir4Semanas
+                ? "Agendar 4 aulas"
+                : "Confirmar aula"
+              : "Salvar bloqueio"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
