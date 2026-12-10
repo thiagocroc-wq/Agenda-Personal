@@ -2,18 +2,19 @@
 
 import React, { useRef, useState } from "react";
 import {
+  Users,
   CalendarDays,
+  RefreshCw,
   MapPin,
-  Sparkles,
   Wallet,
-  ShieldCheck,
   ArrowRight,
   ChevronLeft,
   CheckCircle2,
   Car,
   MessageCircle,
   TrendingUp,
-  Link2,
+  Clock,
+  StickyNote,
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 
@@ -34,102 +35,102 @@ interface SlideItem {
 
 const SLIDES: SlideItem[] = [
   {
-    id: "agenda",
-    tag: "Agenda & Check-in",
+    id: "alunos",
+    tag: "Controle de Alunos",
     tagVariant: "positive",
-    title: "Sua semana organizada em um só lugar",
+    title: "Todos os seus alunos organizados na palma da mão",
     description:
-      "Visualize aulas por dia, semana ou calendário mensal com mini avatares e faça check-in em 1 toque.",
+      "Cadastre planos, academias, créditos de reposição e anotações rápidas de treino ou lesões de cada aluno.",
+    heroIcon: <Users className="h-9 w-9 text-mint-soft" />,
+    accentCard: "from-forest to-emerald-brand",
+    highlights: [
+      {
+        icon: <StickyNote className="h-4 w-4 text-emerald-brand" />,
+        text: "Veja o foco e observações do aluno antes mesmo de começar a aula",
+      },
+      {
+        icon: <CheckCircle2 className="h-4 w-4 text-emerald-brand" />,
+        text: "Histórico completo de aulas, faltas e link exclusivo para o aluno",
+      },
+    ],
+  },
+  {
+    id: "agenda",
+    tag: "Agendamento Fácil",
+    tagVariant: "positive",
+    title: "Agende aulas em segundos e proteja sua rotina",
+    description:
+      "Controle sua semana ou o mês inteiro, faça check-in em 1 toque e compartilhe seus horários livres no WhatsApp.",
     heroIcon: <CalendarDays className="h-9 w-9 text-mint-soft" />,
     accentCard: "from-forest to-emerald-brand",
     highlights: [
       {
-        icon: <CheckCircle2 className="h-4 w-4 text-emerald-brand" />,
-        text: "Check-in rápido com controle automático de reposições",
+        icon: <Clock className="h-4 w-4 text-emerald-brand" />,
+        text: "Defina seus horários de trabalho, almoço e compromissos pessoais",
       },
       {
         icon: <MessageCircle className="h-4 w-4 text-emerald-brand" />,
-        text: "4 modelos prontos para confirmar aulas no WhatsApp",
+        text: "Confirme as aulas do dia com mensagens prontas no WhatsApp",
+      },
+    ],
+  },
+  {
+    id: "reposicao",
+    tag: "Reposição Inteligente",
+    tagVariant: "warning",
+    title: "Sugestão inteligente de reposição de aulas",
+    description:
+      "Aluno desmarcou? O app já encontra os melhores horários livres na mesma academia e envia as opções para ele escolher.",
+    heroIcon: <RefreshCw className="h-9 w-9 text-mint-soft" />,
+    accentCard: "from-forest to-emerald-brand",
+    highlights: [
+      {
+        icon: <RefreshCw className="h-4 w-4 text-amber-brand" />,
+        text: "Controle automático de créditos de reposição sem planilhas",
+      },
+      {
+        icon: <MessageCircle className="h-4 w-4 text-emerald-brand" />,
+        text: "Marque a reposição na hora ou envie 3 opções prontas no WhatsApp",
       },
     ],
   },
   {
     id: "rotas",
-    tag: "Mapa & Trânsito",
+    tag: "Rotas & Trânsito",
     tagVariant: "warning",
-    title: "Chegue no horário sem estresse no trânsito",
+    title: "Menos tempo no trânsito entre academias",
     description:
-      "Veja o trajeto do dia numerado no mapa, calcule tempo entre academias e receba alertas de atraso via GPS.",
+      "Veja todas as paradas do dia no mapa, acompanhe o tempo de deslocamento e avise o aluno se pegar trânsito.",
     heroIcon: <MapPin className="h-9 w-9 text-mint-soft" />,
     accentCard: "from-forest to-emerald-brand",
     highlights: [
       {
         icon: <Car className="h-4 w-4 text-amber-brand" />,
-        text: "Radar de atraso com aviso de 1 toque para o próximo aluno",
+        text: "Aviso rápido de atraso para o próximo aluno direto no WhatsApp",
       },
       {
         icon: <MapPin className="h-4 w-4 text-emerald-brand" />,
-        text: "Abre a rota completa do dia direto no Google Maps",
-      },
-    ],
-  },
-  {
-    id: "encaixe",
-    tag: "Encaixe Inteligente",
-    tagVariant: "positive",
-    title: "Preencha vagas sem aumentar seu deslocamento",
-    description:
-      "Quando um aluno desmarca ou você cadastra um novo, o app sugere os horários com 0 min de deslocamento extra.",
-    heroIcon: <Sparkles className="h-9 w-9 text-mint-soft" />,
-    accentCard: "from-forest to-emerald-brand",
-    highlights: [
-      {
-        icon: <Sparkles className="h-4 w-4 text-emerald-brand" />,
-        text: "Sugestões cruzadas nos próximos 14 dias ao cancelar aula",
-      },
-      {
-        icon: <MessageCircle className="h-4 w-4 text-emerald-brand" />,
-        text: "Envie seus horários livres prontos no WhatsApp",
+        text: "Busca automática de academias, condomínios e endereços",
       },
     ],
   },
   {
     id: "financeiro",
-    tag: "Financeiro & Lucro Real",
+    tag: "Controle Financeiro",
     tagVariant: "positive",
-    title: "Descubra quanto você realmente ganha por hora",
+    title: "Saiba exatamente quanto entra e quanto você lucra",
     description:
-      "Controle mensalidades, envie cobranças sutis com Pix e veja sua hora líquida descontando taxas e combustível.",
+      "Acompanhe mensalidades pagas e pendentes, envie cobranças educadas com Pix e veja o lucro real por academia.",
     heroIcon: <Wallet className="h-9 w-9 text-mint-soft" />,
     accentCard: "from-forest to-emerald-brand",
     highlights: [
       {
         icon: <TrendingUp className="h-4 w-4 text-emerald-brand" />,
-        text: "Rentabilidade real por academia + evolução dos últimos 6 meses",
+        text: "Faturamento mensal, taxas de academia e custo de deslocamento",
       },
       {
-        icon: <MessageCircle className="h-4 w-4 text-amber-brand" />,
-        text: "Cobrança sutil anti-spam e extrato mensal para o aluno",
-      },
-    ],
-  },
-  {
-    id: "rotina",
-    tag: "Rotina & Portal do Aluno",
-    tagVariant: "warning",
-    title: "Proteja seu tempo e encante seus alunos",
-    description:
-      "Defina sua jornada dia a dia, bloqueie almoço e família, e compartilhe um link exclusivo para cada aluno.",
-    heroIcon: <ShieldCheck className="h-9 w-9 text-mint-soft" />,
-    accentCard: "from-forest to-emerald-brand",
-    highlights: [
-      {
-        icon: <ShieldCheck className="h-4 w-4 text-amber-brand" />,
-        text: "Horários protegidos nunca são sugeridos para novas aulas",
-      },
-      {
-        icon: <Link2 className="h-4 w-4 text-emerald-brand" />,
-        text: "Link público do aluno com próximas aulas e créditos",
+        icon: <MessageCircle className="h-4 w-4 text-emerald-brand" />,
+        text: "Cobrança sutil via WhatsApp e resumo mensal pronto para o aluno",
       },
     ],
   },

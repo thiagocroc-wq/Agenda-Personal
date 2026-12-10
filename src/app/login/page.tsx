@@ -117,15 +117,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-center px-6 py-10">
-      <div className="mb-8 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-forest text-lg font-bold text-mint-soft shadow-hero">
+    <div className="flex min-h-screen flex-col justify-start px-6 pt-10 pb-8">
+      <div className="mb-5 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-base font-bold text-mint-soft shadow-hero">
           Eu!
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink-primary">
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink-primary">
           Eu! Personal
         </h1>
-        <p className="mt-1 text-sm text-ink-secondary">
+        <p className="mt-0.5 text-sm text-ink-secondary">
           Agenda inteligente, rotas e finanças para personal trainers.
         </p>
       </div>
