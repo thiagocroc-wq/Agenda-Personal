@@ -10,18 +10,18 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Eu! Personal — Gestão para Personal Trainers",
+  title: "Eu! Personal!",
   description:
-    "Agenda inteligente, otimização de rotas e gestão financeira para personal trainers presenciais.",
+    "Gestão inteligente de alunos, agenda e rotas para personal trainers",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+    icon: "/favicon.png?v=2",
+    apple: "/apple-touch-icon.png?v=2",
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Eu! Personal",
+    title: "Eu! Personal!",
   },
 };
 

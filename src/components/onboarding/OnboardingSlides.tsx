@@ -183,12 +183,12 @@ export function OnboardingSlides({ onFinish }: OnboardingSlidesProps) {
         <div className="flex items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/icons/icon-192.png"
-            alt="Eu! Personal"
+            src="/icon-192x192.png?v=2"
+            alt="Eu! Personal!"
             className="h-9 w-9 rounded-xl object-cover shadow-sm"
           />
           <span className="text-sm font-bold tracking-tight text-ink-primary">
-            Eu! Personal
+            Eu! Personal!
           </span>
         </div>
 

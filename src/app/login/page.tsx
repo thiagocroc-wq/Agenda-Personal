@@ -121,12 +121,12 @@ export default function LoginPage() {
       <div className="mb-5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/icons/icon-192.png"
-          alt="Eu! Personal"
+          src="/icon-192x192.png?v=2"
+          alt="Eu! Personal!"
           className="mx-auto h-14 w-14 rounded-2xl shadow-hero object-cover"
         />
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink-primary">
-          Eu! Personal
+          Eu! Personal!
         </h1>
         <p className="mt-0.5 text-sm text-ink-secondary">
           Agenda inteligente, rotas e finanças para personal trainers.
@@ -266,7 +266,7 @@ export default function LoginPage() {
             {loading
               ? "Aguarde..."
               : mode === "login"
-                ? "Entrar no Eu! Personal"
+                ? "Entrar no Eu! Personal!"
                 : "Criar conta gratuita"}
           </Button>
         </form>
@@ -279,7 +279,7 @@ export default function LoginPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-brand hover:underline"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          Conhecer as funções do Eu! Personal
+          Conhecer as funções do Eu! Personal!
         </button>
       </div>
     </div>
