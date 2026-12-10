@@ -34,7 +34,10 @@ import {
   saveAluno,
   saveAulas,
 } from "@/services/database";
-import { calcularDeslocamento } from "@/services/routing";
+import {
+  calcularDeslocamento,
+  verificarConflitoHorario,
+} from "@/services/routing";
 import {
   addDays,
   DIAS_SEMANA_LISTA,
@@ -158,7 +161,9 @@ function gerarOpcoesEncaixeDetalhadas(params: {
     const aulasDoDia = aulas.filter(
       (a) =>
         isoToDateKey(a.dataHoraInicio) === dateKey &&
-        (a.status === "agendada" || a.status === "realizada")
+        (a.status === "agendada" ||
+          a.status === "realizada" ||
+          a.status === "falta_cobrada")
     );
     const bloqueiosDoDia = bloqueios.filter(
       (b) => isoToDateKey(b.dataHoraInicio) === dateKey
@@ -320,6 +325,19 @@ function gerarOpcoesEncaixeDetalhadas(params: {
         dataObj = addDays(dataObj, 7);
       }
 
+      // Garante 0 minutos de sobreposição com aulas existentes ou blocos protegidos
+      const dataObjFim = new Date(
+        dataObj.getTime() + duracaoMinutos * 60_000
+      );
+      const conflitoSugestao = verificarConflitoHorario({
+        inicioNovo: dataObj,
+        fimNovo: dataObjFim,
+        aulasExistentes: aulas,
+        blocosRotina: config?.blocosRotina,
+        checarRecorrenciaPorDiaSemana: true,
+      });
+      if (conflitoSugestao.temConflito) continue;
+
       candidatos.push({
         id: `${toDateKey(dataObj)}-${minutesToHHMM(startMin)}`,
         dateKey: toDateKey(dataObj),
@@ -379,6 +397,7 @@ export function AlunoFormModal({
   onSaved,
 }: AlunoFormModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scheduleSectionRef = useRef<HTMLDivElement | null>(null);
   const [novoLocalOpen, setNovoLocalOpen] = useState(false);
   const [error, setError] = useState("");
 
@@ -587,78 +606,81 @@ export function AlunoFormModal({
     weekDaysAtual,
   ]);
 
-  // Validação inteligente de conflitos no modo manual (aulas, blocosRotina, jornada)
-  const conflitosManuais: string[] = useMemo(() => {
-    if (scheduleMode !== "manual" || manualOpcoesGeradas.length === 0) return [];
-    const alunosMap = new Map(alunosExistentes.map((a) => [a.id, a]));
-    const avisos: string[] = [];
+  // Validação exata de conflitos (total e parcial) via verificarConflitoHorario
+  const { conflitosSobreposicao, avisosJornada } = useMemo(() => {
+    if (scheduleMode !== "manual" || manualOpcoesGeradas.length === 0) {
+      return { conflitosSobreposicao: [] as string[], avisosJornada: [] as string[] };
+    }
+
+    const sobreposicoes: string[] = [];
+    const jornadaAvisos: string[] = [];
 
     for (const slot of manualOpcoesGeradas) {
-      const slotDate = new Date(slot.dataHoraInicio);
-      const diaKey = getDiaSemanaKey(slotDate);
-      const startMin = slotDate.getHours() * 60 + slotDate.getMinutes();
+      const slotStart = new Date(slot.dataHoraInicio);
+      const slotEnd = new Date(
+        slotStart.getTime() + slot.duracaoMinutos * 60_000
+      );
+      const diaKey = getDiaSemanaKey(slotStart);
+      const startMin = slotStart.getHours() * 60 + slotStart.getMinutes();
       const endMin = startMin + slot.duracaoMinutos;
 
-      const jornada = getJornadaDoDia(configPersonal, diaKey);
-      if (!jornada.ativo) {
-        avisos.push(
-          `Atenção: ${slot.diaCompleto} está desativado na sua jornada`
-        );
-        continue;
-      }
-      const expInicio = hhmmToMinutes(jornada.inicio);
-      const expFim = hhmmToMinutes(jornada.fim);
-      if (startMin < expInicio || endMin > expFim) {
-        avisos.push(
-          `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} está fora do seu expediente (${jornada.inicio}–${jornada.fim})`
-        );
-      }
+      // 1. Checagem exata de sobreposição com aulas e blocos protegidos
+      const resConflito = verificarConflitoHorario({
+        inicioNovo: slotStart,
+        fimNovo: slotEnd,
+        aulasExistentes,
+        blocosRotina: configPersonal?.blocosRotina,
+        alunos: alunosExistentes,
+        locais,
+        checarRecorrenciaPorDiaSemana: true,
+      });
 
-      // Blocos de rotina protegidos
-      const rotinas = (configPersonal?.blocosRotina ?? []).filter(
-        (r) => r.ativo && r.diasSemana.includes(diaKey)
-      );
-      for (const r of rotinas) {
-        const rStart = hhmmToMinutes(r.horaInicio);
-        const rEnd = hhmmToMinutes(r.horaFim);
-        if (startMin < rEnd && endMin > rStart) {
-          avisos.push(
-            `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} coincide com seu bloco ${r.titulo}`
+      if (resConflito.temConflito) {
+        for (const det of resConflito.detalhes) {
+          const alvo =
+            det.tipo === "rotina" ? `bloco ${det.titulo}` : det.titulo;
+          sobreposicoes.push(
+            `${slot.diaCompleto} (${slot.horaInicio}–${slot.horaFim}) sobrepõe ${det.minutosSobrepostos} min com ${alvo} (${det.inicio}–${det.fim})`
           );
         }
       }
 
-      // Aulas já agendadas naquele mesmo dia da semana/data
-      const aulasChoque = aulasExistentes.filter((a) => {
-        if (a.status !== "agendada" && a.status !== "realizada") return false;
-        const aDate = new Date(a.dataHoraInicio);
-        if (
-          isoToDateKey(a.dataHoraInicio) !== slot.dateKey &&
-          getDiaSemanaKey(aDate) !== diaKey
-        ) {
-          return false;
-        }
-        const aStart = aDate.getHours() * 60 + aDate.getMinutes();
-        const aEnd = aStart + a.duracaoMinutos;
-        return startMin < aEnd && endMin > aStart;
-      });
-      if (aulasChoque.length > 0) {
-        const nomeAluno =
-          alunosMap.get(aulasChoque[0].alunoId)?.nome.split(" ")[0] ?? "outro aluno";
-        avisos.push(
-          `Atenção: ${slot.diaCompleto} às ${slot.horaInicio} coincide com aula de ${nomeAluno}`
+      // 2. Checagem de expediente/jornada
+      const jornada = getJornadaDoDia(configPersonal, diaKey);
+      if (!jornada.ativo) {
+        jornadaAvisos.push(
+          `${slot.diaCompleto} está desativado na sua jornada de trabalho`
         );
+      } else {
+        const expInicio = hhmmToMinutes(jornada.inicio);
+        const expFim = hhmmToMinutes(jornada.fim);
+        if (startMin < expInicio || endMin > expFim) {
+          jornadaAvisos.push(
+            `${slot.diaCompleto} às ${slot.horaInicio} está fora do seu expediente (${jornada.inicio}–${jornada.fim})`
+          );
+        }
       }
     }
 
-    return Array.from(new Set(avisos));
+    return {
+      conflitosSobreposicao: Array.from(new Set(sobreposicoes)),
+      avisosJornada: Array.from(new Set(jornadaAvisos)),
+    };
   }, [
     scheduleMode,
     manualOpcoesGeradas,
     configPersonal,
     aulasExistentes,
     alunosExistentes,
+    locais,
   ]);
+
+  const temConflitoBloqueante =
+    !aluno &&
+    scheduleMode === "manual" &&
+    agendar4Semanas &&
+    manualOpcoesGeradas.length > 0 &&
+    conflitosSobreposicao.length > 0;
 
   const slotsSelecionados = useMemo(() => {
     if (scheduleMode === "manual") return manualOpcoesGeradas;
@@ -742,9 +764,16 @@ export function AlunoFormModal({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitAluno(ignorarConflito = false) {
     setError("");
+
+    if (!ignorarConflito && temConflitoBloqueante) {
+      scheduleSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      return;
+    }
 
     if (!nome.trim()) {
       setError("Informe o nome completo do aluno.");
@@ -830,6 +859,11 @@ export function AlunoFormModal({
           : "Não foi possível salvar o aluno no servidor."
       );
     }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void submitAluno(false);
   }
 
   return (
@@ -1084,7 +1118,10 @@ export function AlunoFormModal({
               SEÇÃO: FREQUÊNCIA E ESCOLHA DE HORÁRIOS (somente para novo aluno)
              ================================================================= */}
           {!aluno && (
-            <div className="rounded-2xl bg-canvas p-4 space-y-3.5">
+            <div
+              ref={scheduleSectionRef}
+              className="rounded-2xl bg-canvas p-4 space-y-3.5"
+            >
               {/* 1. Cabeçalho e Frequência Semanal (1x a 6x/sem) */}
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -1397,29 +1434,54 @@ export function AlunoFormModal({
                     </div>
                   )}
 
-                  {/* 4. Validação Inteligente de Conflitos */}
-                  {manualSelectedDays.length > 0 &&
-                    (conflitosManuais.length === 0 ? (
-                      <div className="flex items-center gap-2 rounded-2xl bg-mint-soft border border-mint-border/80 px-3.5 py-2.5 text-xs font-semibold text-emerald-brand">
-                        <Check className="h-4 w-4 shrink-0" />
-                        <span>
-                          Todos os horários selecionados estão livres na sua
-                          agenda
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="rounded-2xl bg-sand-warm border border-sand-border px-3.5 py-3 space-y-1.5">
-                        {conflitosManuais.map((msg, idx) => (
-                          <p
-                            key={idx}
-                            className="flex items-start gap-2 text-xs font-medium text-amber-dark leading-snug"
-                          >
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-brand" />
-                            <span>{msg}</span>
-                          </p>
-                        ))}
-                      </div>
-                    ))}
+                  {/* 4. Validação Exata de Conflitos (Sobreposição Total/Parcial + Jornada) */}
+                  {manualSelectedDays.length > 0 && (
+                    <div className="space-y-2">
+                      {conflitosSobreposicao.length > 0 && (
+                        <div className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-3 text-red-800 space-y-1.5">
+                          <div className="flex items-center gap-2 text-xs font-bold text-red-800">
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+                            <span>Conflito de horário detectado</span>
+                          </div>
+                          <div className="space-y-1 pl-6">
+                            {conflitosSobreposicao.map((msg, idx) => (
+                              <p
+                                key={idx}
+                                className="text-xs font-medium leading-snug tabular-nums"
+                              >
+                                • {msg}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {avisosJornada.length > 0 && (
+                        <div className="rounded-2xl bg-sand-warm border border-sand-border px-3.5 py-2.5 space-y-1">
+                          {avisosJornada.map((msg, idx) => (
+                            <p
+                              key={idx}
+                              className="flex items-start gap-2 text-xs font-medium text-amber-dark leading-snug"
+                            >
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-brand" />
+                              <span>{msg}</span>
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {conflitosSobreposicao.length === 0 &&
+                        avisosJornada.length === 0 && (
+                          <div className="flex items-center gap-2 rounded-2xl bg-mint-soft border border-mint-border/80 px-3.5 py-2.5 text-xs font-semibold text-emerald-brand">
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>
+                              Todos os horários selecionados estão livres na sua
+                              agenda
+                            </span>
+                          </div>
+                        )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1478,24 +1540,56 @@ export function AlunoFormModal({
             </div>
           </div>
 
-          <div className="flex gap-2.5 pt-2">
-            <Button variant="ghost" size="md" fullWidth onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              fullWidth
-              className="bg-emerald-brand hover:bg-emerald-hover"
-            >
-              {aluno
-                ? "Salvar alterações"
-                : slotsSelecionados.length > 0 && agendar4Semanas
-                  ? `Cadastrar e agendar (${slotsSelecionados.length})`
-                  : "Cadastrar aluno"}
-            </Button>
-          </div>
+          {temConflitoBloqueante ? (
+            <div className="space-y-2.5 pt-2">
+              <div className="flex gap-2.5">
+                <Button variant="ghost" size="md" fullWidth onClick={onClose}>
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  onClick={() =>
+                    scheduleSectionRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "center",
+                    })
+                  }
+                  className="bg-emerald-brand hover:bg-emerald-hover"
+                >
+                  Ajustar horários acima
+                </Button>
+              </div>
+              <button
+                type="button"
+                onClick={() => void submitAluno(true)}
+                className="w-full py-1.5 text-center text-xs font-semibold text-red-700 hover:text-red-800 hover:underline transition-colors"
+              >
+                Salvar mesmo assim (treino em dupla/grupo)
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2.5 pt-2">
+              <Button variant="ghost" size="md" fullWidth onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                fullWidth
+                className="bg-emerald-brand hover:bg-emerald-hover"
+              >
+                {aluno
+                  ? "Salvar alterações"
+                  : slotsSelecionados.length > 0 && agendar4Semanas
+                    ? `Cadastrar e agendar (${slotsSelecionados.length})`
+                    : "Cadastrar aluno"}
+              </Button>
+            </div>
+          )}
         </form>
       </Modal>
 

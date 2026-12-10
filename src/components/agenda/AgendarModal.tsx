@@ -1,10 +1,26 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { CalendarPlus, Coffee, Repeat } from "lucide-react";
-import { Aluno, Aula, BloqueioHorario, Local } from "@/types";
-import { saveAulas, saveBloqueio } from "@/services/database";
-import { addDays, dateKeyToDate } from "@/lib/format";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CalendarPlus, Coffee, Repeat } from "lucide-react";
+import {
+  Aluno,
+  Aula,
+  BloqueioHorario,
+  ConfiguracoesPersonal,
+  Local,
+} from "@/types";
+import { saveAula, saveAulas, saveBloqueio } from "@/services/database";
+import {
+  ConflitoHorarioDetalhe,
+  verificarConflitoHorario,
+} from "@/services/routing";
+import {
+  addDays,
+  dateKeyToDate,
+  formatShortDate,
+  formatTime,
+  isoToDateKey,
+} from "@/lib/format";
 import { Button, Modal } from "@/components/ui";
 
 interface AgendarModalProps {
@@ -14,6 +30,9 @@ interface AgendarModalProps {
   initialTime?: string;
   initialDuration?: number;
   initialLocalId?: string;
+  editingAula?: Aula | null;
+  aulas?: Aula[];
+  config?: ConfiguracoesPersonal | null;
   alunos: Aluno[];
   locais: Local[];
 }
@@ -35,6 +54,9 @@ export function AgendarModal({
   initialTime,
   initialDuration,
   initialLocalId,
+  editingAula = null,
+  aulas = [],
+  config = null,
   alunos,
   locais,
 }: AgendarModalProps) {
@@ -59,6 +81,22 @@ export function AgendarModal({
     if (!open) return;
     setError("");
     setTab("aula");
+
+    if (editingAula) {
+      setAlunoId(editingAula.alunoId);
+      const alunoEdit = alunos.find((a) => a.id === editingAula.alunoId);
+      setLocalId(
+        editingAula.localId || alunoEdit?.localPadraoId || locais[0]?.id || ""
+      );
+      setData(isoToDateKey(editingAula.dataHoraInicio));
+      setHorario(formatTime(editingAula.dataHoraInicio));
+      setDuracao(String(editingAula.duracaoMinutos || 60));
+      setObservacoes(editingAula.observacoes || "");
+      setRepetir4Semanas(false);
+      setTituloBloqueio("Almoço");
+      return;
+    }
+
     setData(defaultDateKey);
     setHorario(initialTime || "08:00");
     setDuracao(String(initialDuration || 60));
@@ -77,7 +115,67 @@ export function AgendarModal({
       setLocalId(initialLocalId || locais[0]?.id || "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultDateKey, initialTime, initialDuration, initialLocalId, alunos, locais]);
+  }, [open, editingAula?.id, defaultDateKey, initialTime, initialDuration, initialLocalId, alunos, locais]);
+
+  const conflitoAtual = useMemo(() => {
+    if (!open || tab !== "aula" || !data || !horario) {
+      return {
+        temConflito: false,
+        mensagens: [] as string[],
+      };
+    }
+
+    const duracaoMinutos = Math.max(15, parseInt(duracao, 10) || 60);
+    const baseDate = dateKeyToDate(data);
+    const [h, m] = horario.split(":").map(Number);
+    baseDate.setHours(h || 0, m || 0, 0, 0);
+
+    const totalOcorrencias = !editingAula && repetir4Semanas ? 4 : 1;
+    const mensagens: string[] = [];
+
+    for (let idx = 0; idx < totalOcorrencias; idx++) {
+      const inicio = addDays(baseDate, idx * 7);
+      const fim = new Date(inicio.getTime() + duracaoMinutos * 60_000);
+      const res = verificarConflitoHorario({
+        inicioNovo: inicio,
+        fimNovo: fim,
+        aulasExistentes: aulas,
+        blocosRotina: config?.blocosRotina,
+        ignorarAulaId: editingAula?.id,
+        alunos,
+        locais,
+      });
+
+      if (res.temConflito) {
+        const prefixoData =
+          totalOcorrencias > 1 ? `${formatShortDate(inicio.toISOString())}: ` : "";
+        res.detalhes.forEach((det: ConflitoHorarioDetalhe) => {
+          const alvo =
+            det.tipo === "rotina" ? `bloco ${det.titulo}` : det.titulo;
+          mensagens.push(
+            `${prefixoData}Sobrepõe ${det.minutosSobrepostos} min com ${alvo} (${det.inicio}–${det.fim})`
+          );
+        });
+      }
+    }
+
+    return {
+      temConflito: mensagens.length > 0,
+      mensagens: Array.from(new Set(mensagens)),
+    };
+  }, [
+    open,
+    tab,
+    data,
+    horario,
+    duracao,
+    repetir4Semanas,
+    editingAula,
+    aulas,
+    config,
+    alunos,
+    locais,
+  ]);
 
   function handleAlunoChange(newAlunoId: string) {
     setAlunoId(newAlunoId);
@@ -87,8 +185,7 @@ export function AgendarModal({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function salvarFormulario(ignorarConflito = false) {
     setError("");
 
     if (!data || !horario) {
@@ -99,6 +196,9 @@ export function AgendarModal({
     const duracaoMinutos = Math.max(15, parseInt(duracao, 10) || 60);
 
     if (tab === "aula") {
+      if (!ignorarConflito && conflitoAtual.temConflito) {
+        return;
+      }
       if (!alunoId) {
         setError("Selecione um aluno para agendar.");
         return;
@@ -111,6 +211,19 @@ export function AgendarModal({
       const baseDate = dateKeyToDate(data);
       const [h, m] = horario.split(":").map(Number);
       baseDate.setHours(h || 0, m || 0, 0, 0);
+
+      if (editingAula) {
+        await saveAula({
+          ...editingAula,
+          alunoId,
+          localId,
+          dataHoraInicio: baseDate.toISOString(),
+          duracaoMinutos,
+          observacoes: observacoes.trim(),
+        });
+        onClose();
+        return;
+      }
 
       const totalOcorrencias = repetir4Semanas ? 4 : 1;
       const now = Date.now();
@@ -153,43 +266,54 @@ export function AgendarModal({
     onClose();
   }
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void salvarFormulario(false);
+  }
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Agendar na rotina"
-      subtitle="Adicione uma nova aula ou bloqueie um horário na agenda"
+      title={editingAula ? "Reagendar aula" : "Agendar na rotina"}
+      subtitle={
+        editingAula
+          ? "Ajuste a data, o horário ou a duração da aula selecionada"
+          : "Adicione uma nova aula ou bloqueie um horário na agenda"
+      }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Seletor de tipo */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-canvas p-1">
-          <button
-            type="button"
-            onClick={() => setTab("aula")}
-            className={[
-              "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
-              tab === "aula"
-                ? "bg-surface text-forest shadow-sm"
-                : "text-ink-secondary hover:text-ink-primary",
-            ].join(" ")}
-          >
-            <CalendarPlus className="h-3.5 w-3.5 text-emerald-brand" />
-            Nova aula
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("bloqueio")}
-            className={[
-              "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
-              tab === "bloqueio"
-                ? "bg-surface text-forest shadow-sm"
-                : "text-ink-secondary hover:text-ink-primary",
-            ].join(" ")}
-          >
-            <Coffee className="h-3.5 w-3.5 text-amber-brand" />
-            Bloquear horário
-          </button>
-        </div>
+        {/* Seletor de tipo (oculto ao reagendar aula existente) */}
+        {!editingAula && (
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-canvas p-1">
+            <button
+              type="button"
+              onClick={() => setTab("aula")}
+              className={[
+                "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
+                tab === "aula"
+                  ? "bg-surface text-forest shadow-sm"
+                  : "text-ink-secondary hover:text-ink-primary",
+              ].join(" ")}
+            >
+              <CalendarPlus className="h-3.5 w-3.5 text-emerald-brand" />
+              Nova aula
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("bloqueio")}
+              className={[
+                "flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-colors",
+                tab === "bloqueio"
+                  ? "bg-surface text-forest shadow-sm"
+                  : "text-ink-secondary hover:text-ink-primary",
+              ].join(" ")}
+            >
+              <Coffee className="h-3.5 w-3.5 text-amber-brand" />
+              Bloquear horário
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="rounded-xl bg-sand-warm px-3.5 py-2.5 text-xs font-medium text-amber-dark">
@@ -351,8 +475,8 @@ export function AgendarModal({
           />
         </div>
 
-        {/* Recorrência 4 semanas */}
-        {tab === "aula" && (
+        {/* Recorrência 4 semanas (apenas para nova aula) */}
+        {tab === "aula" && !editingAula && (
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-mint-soft/70 px-4 py-3 border border-mint-border/70">
             <div className="flex items-center gap-2.5">
               <Repeat className="h-4 w-4 text-emerald-brand shrink-0" />
@@ -374,24 +498,73 @@ export function AgendarModal({
           </label>
         )}
 
-        <div className="flex gap-2.5 pt-2">
-          <Button variant="ghost" size="md" fullWidth onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            size="md"
-            fullWidth
-            className="bg-emerald-brand hover:bg-emerald-hover"
-          >
-            {tab === "aula"
-              ? repetir4Semanas
-                ? "Agendar 4 aulas"
-                : "Confirmar aula"
-              : "Salvar bloqueio"}
-          </Button>
-        </div>
+        {/* Alerta em tempo real de sobreposição */}
+        {tab === "aula" && conflitoAtual.temConflito && (
+          <div className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-3 text-red-800 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-red-800">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+              <span>Conflito de horário detectado</span>
+            </div>
+            <div className="space-y-1 pl-6">
+              {conflitoAtual.mensagens.map((msg, idx) => (
+                <p
+                  key={idx}
+                  className="text-xs font-medium leading-snug tabular-nums"
+                >
+                  • {msg}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === "aula" && conflitoAtual.temConflito ? (
+          <div className="space-y-2.5 pt-2">
+            <div className="flex gap-2.5">
+              <Button variant="ghost" size="md" fullWidth onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                fullWidth
+                disabled
+                className="bg-emerald-brand/50 cursor-not-allowed"
+              >
+                {editingAula ? "Salvar horário" : "Confirmar aula"}
+              </Button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void salvarFormulario(true)}
+              className="w-full py-1.5 text-center text-xs font-semibold text-red-700 hover:text-red-800 hover:underline transition-colors"
+            >
+              Salvar mesmo assim (treino em dupla/grupo)
+            </button>
+          </div>
+        ) : (
+          <div className="flex gap-2.5 pt-2">
+            <Button variant="ghost" size="md" fullWidth onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              fullWidth
+              className="bg-emerald-brand hover:bg-emerald-hover"
+            >
+              {tab === "aula"
+                ? editingAula
+                  ? "Salvar novo horário"
+                  : repetir4Semanas
+                    ? "Agendar 4 aulas"
+                    : "Confirmar aula"
+                : "Salvar bloqueio"}
+            </Button>
+          </div>
+        )}
       </form>
     </Modal>
   );

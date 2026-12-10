@@ -153,6 +153,7 @@ export function AgendaView() {
     null
   );
   const [agendarOpen, setAgendarOpen] = useState(false);
+  const [editingAula, setEditingAula] = useState<Aula | null>(null);
   const [agendarPreset, setAgendarPreset] = useState<{
     dateKey: string;
     time?: string;
@@ -1042,7 +1043,7 @@ export function AgendaView() {
         ) : (
           <div className="space-y-2.5">
             {timelineItems.map((item, idx) => {
-              // Procura a aula imediatamente anterior na linha do tempo para o conector de deslocamento
+              // Procura a aula ativa imediatamente anterior na linha do tempo
               let prevAula: AulaDetalhada | null = null;
               if (item.kind === "aula") {
                 for (let j = idx - 1; j >= 0; j--) {
@@ -1050,7 +1051,8 @@ export function AgendaView() {
                   if (
                     candidate.kind === "aula" &&
                     (candidate.aula.status === "agendada" ||
-                      candidate.aula.status === "realizada")
+                      candidate.aula.status === "realizada" ||
+                      candidate.aula.status === "falta_cobrada")
                   ) {
                     prevAula = candidate.aula;
                     break;
@@ -1058,12 +1060,48 @@ export function AgendaView() {
                 }
               }
 
-              const showConnector =
+              const isCurrentAtiva =
                 item.kind === "aula" &&
                 (item.aula.status === "agendada" ||
-                  item.aula.status === "realizada") &&
-                prevAula?.local &&
-                item.aula.local;
+                  item.aula.status === "realizada" ||
+                  item.aula.status === "falta_cobrada");
+
+              const intervaloLivreMin =
+                isCurrentAtiva && prevAula && item.kind === "aula"
+                  ? Math.round(
+                      (new Date(item.aula.dataHoraInicio).getTime() -
+                        (new Date(prevAula.dataHoraInicio).getTime() +
+                          prevAula.duracaoMinutos * 60_000)) /
+                        60_000
+                    )
+                  : 999;
+
+              const sobrepostosMin =
+                isCurrentAtiva &&
+                prevAula &&
+                item.kind === "aula" &&
+                intervaloLivreMin < 0
+                  ? Math.max(
+                      1,
+                      Math.round(
+                        (Math.min(
+                          new Date(prevAula.dataHoraInicio).getTime() +
+                            prevAula.duracaoMinutos * 60_000,
+                          new Date(item.aula.dataHoraInicio).getTime() +
+                            item.aula.duracaoMinutos * 60_000
+                        ) -
+                          new Date(item.aula.dataHoraInicio).getTime()) /
+                          60_000
+                      )
+                    )
+                  : 0;
+
+              const showConnector =
+                isCurrentAtiva &&
+                sobrepostosMin === 0 &&
+                Boolean(prevAula?.local) &&
+                item.kind === "aula" &&
+                Boolean(item.aula.local);
 
               const estimativa =
                 showConnector &&
@@ -1078,16 +1116,6 @@ export function AgendaView() {
                     )
                   : null;
 
-              const intervaloLivreMin =
-                showConnector && prevAula && item.kind === "aula"
-                  ? Math.round(
-                      (new Date(item.aula.dataHoraInicio).getTime() -
-                        (new Date(prevAula.dataHoraInicio).getTime() +
-                          prevAula.duracaoMinutos * 60_000)) /
-                        60_000
-                    )
-                  : 999;
-
               return (
                 <React.Fragment
                   key={
@@ -1098,12 +1126,32 @@ export function AgendaView() {
                         : item.bloco.id
                   }
                 >
-                  {estimativa && (
+                  {sobrepostosMin > 0 && item.kind === "aula" ? (
+                    <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-red-800 shadow-sm">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+                        <span className="text-xs font-bold tabular-nums leading-snug">
+                          Conflito de horário: {sobrepostosMin} min sobrepostos
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAula(item.aula);
+                          setAgendarPreset(null);
+                          setAgendarOpen(true);
+                        }}
+                        className="shrink-0 rounded-xl bg-red-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 transition-colors"
+                      >
+                        Reagendar
+                      </button>
+                    </div>
+                  ) : estimativa ? (
                     <TransitIndicator
                       estimativa={estimativa}
                       intervaloLivreMin={intervaloLivreMin}
                     />
-                  )}
+                  ) : null}
                   {item.kind === "aula" ? (
                     <LessonCard
                       aula={item.aula}
@@ -1266,17 +1314,21 @@ export function AgendaView() {
         }}
       />
 
-      {/* Modal Agendar Aula / Bloquear Horário */}
+      {/* Modal Agendar Aula / Bloquear Horário / Reagendar */}
       <AgendarModal
         open={agendarOpen}
         onClose={() => {
           setAgendarOpen(false);
           setAgendarPreset(null);
+          setEditingAula(null);
         }}
         defaultDateKey={agendarPreset?.dateKey ?? selectedDateKey}
         initialTime={agendarPreset?.time}
         initialDuration={agendarPreset?.duracaoMinutos}
         initialLocalId={agendarPreset?.localId}
+        editingAula={editingAula}
+        aulas={aulas}
+        config={config}
         alunos={alunos}
         locais={locais}
       />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   MapPin,
   Pencil,
@@ -21,11 +21,13 @@ import {
   Camera,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   CalendarClock,
 } from "lucide-react";
 import {
   Aluno,
   Aula,
+  ConfiguracoesPersonal,
   FormaPagamento,
   Local,
   Pagamento,
@@ -35,9 +37,13 @@ import {
   ajustarCreditosReposicao,
   atualizarFotoAluno,
   atualizarObservacoesGeraisAluno,
+  getAlunos,
+  getAulas,
+  getConfiguracoes,
   registrarCheckin,
   saveAula,
 } from "@/services/database";
+import { verificarConflitoHorario } from "@/services/routing";
 import { comprimirImagemAvatar } from "@/lib/imageUtils";
 import {
   buildWhatsappUrl,
@@ -62,6 +68,9 @@ interface AlunoDetailModalProps {
   local?: Local;
   locaisMap: Map<string, Local>;
   aulasAluno: Aula[];
+  todasAulas?: Aula[];
+  todosAlunos?: Aluno[];
+  config?: ConfiguracoesPersonal | null;
   pagamentoAtual?: Pagamento | null;
   onEdit: (aluno: Aluno) => void;
   onOpenCobranca?: (pagamento: Pagamento, aluno: Aluno) => void;
@@ -91,6 +100,9 @@ export function AlunoDetailModal({
   local,
   locaisMap,
   aulasAluno,
+  todasAulas,
+  todosAlunos,
+  config,
   pagamentoAtual,
   onEdit,
   onOpenCobranca,
@@ -113,6 +125,66 @@ export function AlunoDetailModal({
   const [aulaActionFeedback, setAulaActionFeedback] = useState<string | null>(
     null
   );
+  const [fallbackAulas, setFallbackAulas] = useState<Aula[]>([]);
+  const [fallbackAlunos, setFallbackAlunos] = useState<Aluno[]>([]);
+  const [fallbackConfig, setFallbackConfig] =
+    useState<ConfiguracoesPersonal | null>(null);
+
+  useEffect(() => {
+    if (!open || !rescheduleMode) return;
+    if (todasAulas && todosAlunos && config !== undefined) return;
+    Promise.all([getAulas(), getAlunos(), getConfiguracoes()]).then(
+      ([a, al, c]) => {
+        setFallbackAulas(a);
+        setFallbackAlunos(al);
+        setFallbackConfig(c);
+      }
+    );
+  }, [open, rescheduleMode, todasAulas, todosAlunos, config]);
+
+  const aulasParaConflito = todasAulas ?? fallbackAulas;
+  const alunosParaConflito = todosAlunos ?? fallbackAlunos;
+  const configParaConflito = config ?? fallbackConfig;
+  const locaisLista = useMemo(
+    () => Array.from(locaisMap.values()),
+    [locaisMap]
+  );
+
+  const activeAulaObj = useMemo(
+    () => aulasAluno.find((a) => a.id === activeAulaId) ?? null,
+    [aulasAluno, activeAulaId]
+  );
+
+  const rescheduleConflito = useMemo(() => {
+    if (!rescheduleMode || !activeAulaObj || !rescheduleDate || !rescheduleTime) {
+      return { temConflito: false, minutosSobrepostos: 0, detalhes: [] };
+    }
+    const inicio = dateKeyToDate(rescheduleDate);
+    const [h, m] = rescheduleTime.split(":").map(Number);
+    inicio.setHours(h || 0, m || 0, 0, 0);
+    const fim = new Date(
+      inicio.getTime() + (activeAulaObj.duracaoMinutos || 60) * 60_000
+    );
+
+    return verificarConflitoHorario({
+      inicioNovo: inicio,
+      fimNovo: fim,
+      aulasExistentes: aulasParaConflito,
+      blocosRotina: configParaConflito?.blocosRotina,
+      ignorarAulaId: activeAulaObj.id,
+      alunos: alunosParaConflito,
+      locais: locaisLista,
+    });
+  }, [
+    rescheduleMode,
+    activeAulaObj,
+    rescheduleDate,
+    rescheduleTime,
+    aulasParaConflito,
+    configParaConflito,
+    alunosParaConflito,
+    locaisLista,
+  ]);
 
   useEffect(() => {
     if (!open || !aluno) return;
@@ -235,8 +307,9 @@ export function AlunoDetailModal({
     }
   }
 
-  async function handleSaveReschedule(aula: Aula) {
+  async function handleSaveReschedule(aula: Aula, ignorarConflito = false) {
     if (!rescheduleDate || !rescheduleTime) return;
+    if (!ignorarConflito && rescheduleConflito.temConflito) return;
     setActionError(null);
     try {
       const base = dateKeyToDate(rescheduleDate);
@@ -648,6 +721,27 @@ export function AlunoDetailModal({
                                 className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary"
                               />
                             </div>
+                            {rescheduleConflito.temConflito && (
+                              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-red-800 space-y-1">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-red-800">
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                                  <span>Conflito de horário detectado</span>
+                                </div>
+                                {rescheduleConflito.detalhes.map((det, idx) => (
+                                  <p
+                                    key={idx}
+                                    className="pl-5 text-[11px] font-medium leading-snug tabular-nums"
+                                  >
+                                    • Sobrepõe {det.minutosSobrepostos} min com{" "}
+                                    {det.tipo === "rotina"
+                                      ? `bloco ${det.titulo}`
+                                      : det.titulo}{" "}
+                                    ({det.inicio}–{det.fim})
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+
                             <div className="flex gap-2">
                               <Button
                                 variant="ghost"
@@ -661,12 +755,27 @@ export function AlunoDetailModal({
                                 variant="primary"
                                 size="sm"
                                 fullWidth
-                                onClick={() => void handleSaveReschedule(aula)}
-                                className="bg-emerald-brand hover:bg-emerald-hover"
+                                disabled={rescheduleConflito.temConflito}
+                                onClick={() => void handleSaveReschedule(aula, false)}
+                                className={
+                                  rescheduleConflito.temConflito
+                                    ? "bg-emerald-brand/50 cursor-not-allowed"
+                                    : "bg-emerald-brand hover:bg-emerald-hover"
+                                }
                               >
                                 Salvar horário
                               </Button>
                             </div>
+
+                            {rescheduleConflito.temConflito && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSaveReschedule(aula, true)}
+                                className="w-full py-1 text-center text-[11px] font-semibold text-red-700 hover:text-red-800 hover:underline"
+                              >
+                                Reagendar mesmo assim (treino em dupla/grupo)
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>

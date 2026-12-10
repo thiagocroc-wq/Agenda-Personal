@@ -124,6 +124,9 @@ export function AlunoProfileProvider({
         }
         locaisMap={locaisMap}
         aulasAluno={aulasDoAluno}
+        todasAulas={aulas}
+        todosAlunos={alunos}
+        config={config}
         pagamentoAtual={pagamentoAtual}
         onEdit={(aluno) => {
           setSelectedAlunoId(null);

@@ -1,6 +1,7 @@
 import {
   Aluno,
   Aula,
+  BlocoRotina,
   BloqueioHorario,
   ConfiguracoesPersonal,
   Local,
@@ -390,7 +391,167 @@ function minutesToHHMM(totalMin: number): string {
 }
 
 function aulaOcupaHorario(aula: Aula): boolean {
-  return aula.status === "agendada" || aula.status === "realizada";
+  return (
+    aula.status === "agendada" ||
+    aula.status === "realizada" ||
+    aula.status === "falta_cobrada"
+  );
+}
+
+// ============================================================================
+// DETECÇÃO EXATA DE SOBREPOSIÇÃO DE HORÁRIOS (TOTAL E PARCIAL)
+// ============================================================================
+
+export interface ConflitoHorarioDetalhe {
+  tipo: "aula" | "rotina";
+  titulo: string;
+  inicio: string; // "HH:MM"
+  fim: string; // "HH:MM"
+  minutosSobrepostos: number;
+  localNome?: string;
+}
+
+export interface ResultadoConflitoHorario {
+  temConflito: boolean;
+  minutosSobrepostos: number;
+  detalhes: ConflitoHorarioDetalhe[];
+}
+
+export function verificarConflitoHorario(params: {
+  inicioNovo: Date | string;
+  fimNovo: Date | string;
+  aulasExistentes: Aula[];
+  blocosRotina?: BlocoRotina[];
+  ignorarAulaId?: string;
+  alunos?: Aluno[];
+  locais?: Local[];
+  checarRecorrenciaPorDiaSemana?: boolean;
+}): ResultadoConflitoHorario {
+  const {
+    inicioNovo,
+    fimNovo,
+    aulasExistentes,
+    blocosRotina = [],
+    ignorarAulaId,
+    alunos = [],
+    locais = [],
+    checarRecorrenciaPorDiaSemana = false,
+  } = params;
+
+  const startDate =
+    inicioNovo instanceof Date ? inicioNovo : new Date(inicioNovo);
+  const endDate = fimNovo instanceof Date ? fimNovo : new Date(fimNovo);
+
+  const startMs = startDate.getTime();
+  const endMs = endDate.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return { temConflito: false, minutosSobrepostos: 0, detalhes: [] };
+  }
+
+  const startMin = startDate.getHours() * 60 + startDate.getMinutes();
+  const durMin = Math.round((endMs - startMs) / 60_000);
+  const endMin = startMin + durMin;
+  const diaKey = getDiaSemanaKey(startDate);
+  const targetDateKey = toDateKey(startDate);
+
+  const alunosMap = new Map(alunos.map((a) => [a.id, a]));
+  const locaisMap = new Map(locais.map((l) => [l.id, l]));
+
+  const detalhes: ConflitoHorarioDetalhe[] = [];
+  const seenKeys = new Set<string>();
+  let maxSobrepostos = 0;
+
+  // 1. Verifica sobreposição com aulas ativas ('agendada' | 'realizada' | 'falta_cobrada')
+  for (const aula of aulasExistentes) {
+    if (ignorarAulaId && aula.id === ignorarAulaId) continue;
+    if (!aulaOcupaHorario(aula)) continue;
+
+    const aStartDate = new Date(aula.dataHoraInicio);
+    const aStartMs = aStartDate.getTime();
+    const aEndMs = aStartMs + aula.duracaoMinutos * 60_000;
+
+    let overlapMin = 0;
+    if (checarRecorrenciaPorDiaSemana) {
+      const mesmoDiaData = isoToDateKey(aula.dataHoraInicio) === targetDateKey;
+      const mesmoDiaSemana = getDiaSemanaKey(aStartDate) === diaKey;
+      if (!mesmoDiaData && !mesmoDiaSemana) continue;
+
+      const aStartMin = aStartDate.getHours() * 60 + aStartDate.getMinutes();
+      const aEndMin = aStartMin + aula.duracaoMinutos;
+      if (startMin < aEndMin && endMin > aStartMin) {
+        overlapMin = Math.min(endMin, aEndMin) - Math.max(startMin, aStartMin);
+      }
+    } else {
+      if (startMs < aEndMs && endMs > aStartMs) {
+        overlapMin = Math.round(
+          (Math.min(endMs, aEndMs) - Math.max(startMs, aStartMs)) / 60_000
+        );
+      }
+    }
+
+    if (overlapMin > 0) {
+      const aStartMin = aStartDate.getHours() * 60 + aStartDate.getMinutes();
+      const aEndMin = aStartMin + aula.duracaoMinutos;
+      const aluno = alunosMap.get(aula.alunoId);
+      const local =
+        locaisMap.get(aula.localId) ??
+        (aluno?.localPadraoId ? locaisMap.get(aluno.localPadraoId) : undefined);
+
+      const titulo = aluno?.nome ?? "Outro aluno";
+      const inicioStr = minutesToHHMM(aStartMin);
+      const fimStr = minutesToHHMM(aEndMin);
+      const dedupeKey = `aula:${titulo}:${inicioStr}-${fimStr}`;
+
+      if (!seenKeys.has(dedupeKey)) {
+        seenKeys.add(dedupeKey);
+        detalhes.push({
+          tipo: "aula",
+          titulo,
+          inicio: inicioStr,
+          fim: fimStr,
+          minutosSobrepostos: overlapMin,
+          localNome: local?.nome,
+        });
+      }
+      if (overlapMin > maxSobrepostos) {
+        maxSobrepostos = overlapMin;
+      }
+    }
+  }
+
+  // 2. Verifica sobreposição com blocos de rotina protegidos
+  for (const bloco of blocosRotina) {
+    if (!bloco.ativo || !bloco.diasSemana.includes(diaKey)) continue;
+    const bStartMin = hhmmToMinutes(bloco.horaInicio);
+    const bEndMin = hhmmToMinutes(bloco.horaFim);
+
+    if (startMin < bEndMin && endMin > bStartMin) {
+      const overlapMin =
+        Math.min(endMin, bEndMin) - Math.max(startMin, bStartMin);
+      if (overlapMin > 0) {
+        const dedupeKey = `rotina:${bloco.titulo}:${bloco.horaInicio}-${bloco.horaFim}`;
+        if (!seenKeys.has(dedupeKey)) {
+          seenKeys.add(dedupeKey);
+          detalhes.push({
+            tipo: "rotina",
+            titulo: bloco.titulo,
+            inicio: bloco.horaInicio,
+            fim: bloco.horaFim,
+            minutosSobrepostos: overlapMin,
+          });
+        }
+        if (overlapMin > maxSobrepostos) {
+          maxSobrepostos = overlapMin;
+        }
+      }
+    }
+  }
+
+  return {
+    temConflito: detalhes.length > 0,
+    minutosSobrepostos: maxSobrepostos,
+    detalhes,
+  };
 }
 
 export function verificarConflitoRotina(
@@ -524,9 +685,20 @@ export function sugerirHorariosParaNovoAluno(params: {
     ) {
       const endMin = startMin + duracaoMinutos;
 
-      const temConflito = ocupados.some(
-        (o) => startMin < o.endMin && endMin > o.startMin
+      const dataObjCheck = new Date(dia);
+      dataObjCheck.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+      const dataObjFimCheck = new Date(
+        dataObjCheck.getTime() + duracaoMinutos * 60_000
       );
+
+      const temConflito =
+        ocupados.some((o) => startMin < o.endMin && endMin > o.startMin) ||
+        verificarConflitoHorario({
+          inicioNovo: dataObjCheck,
+          fimNovo: dataObjFimCheck,
+          aulasExistentes: aulas,
+          blocosRotina: config?.blocosRotina,
+        }).temConflito;
       if (temConflito) continue;
 
       // Encontra aula imediatamente anterior e imediatamente posterior no dia
@@ -931,9 +1103,17 @@ export function sugerirHorariosParaReposicao(params: {
       if (dateKey === hojeKey && startMin < agoraMin + 15) continue;
 
       const endMin = startMin + duracaoMinutos;
-      const conflito = ocupados.some(
-        (o) => startMin < o.endMin && endMin > o.startMin
+      const slotEndCheck = new Date(
+        slotDateCheck.getTime() + duracaoMinutos * 60_000
       );
+      const conflito =
+        ocupados.some((o) => startMin < o.endMin && endMin > o.startMin) ||
+        verificarConflitoHorario({
+          inicioNovo: slotDateCheck,
+          fimNovo: slotEndCheck,
+          aulasExistentes: aulas,
+          blocosRotina: config?.blocosRotina,
+        }).temConflito;
       if (conflito) continue;
 
       const aulasAntes = ocupados.filter((o) => o.isAula && o.endMin <= startMin);
