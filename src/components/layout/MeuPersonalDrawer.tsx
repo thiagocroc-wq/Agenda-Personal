@@ -24,7 +24,6 @@ import {
   Wand2,
   Compass,
   Bell,
-  BellRing,
   Send,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,14 +45,6 @@ import {
   saveConfiguracoes,
   savePreferenciasNotificacoes,
 } from "@/services/database";
-import {
-  getExistingPushSubscription,
-  getNotificationPermission,
-  isIosOutsideStandalone,
-  sendTestPushNotification,
-  subscribeToPushNotifications,
-  unsubscribeFromPushNotifications,
-} from "@/services/pushService";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { comprimirImagemAvatar } from "@/lib/imageUtils";
 import { OPEN_TOUR_EVENT } from "@/components/onboarding/FirstTimeTourOverlay";
@@ -158,9 +149,6 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const [prefsNotif, setPrefsNotif] = useState<PreferenciasNotificacoes>(() =>
     buildDefaultPreferenciasNotificacoes()
   );
-  const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushTestBusy, setPushTestBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
 
@@ -218,11 +206,6 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     setPushError(null);
     setCanInstallPwa(Boolean(getDeferredInstallPrompt()));
     getConfiguracoes().then(hydrateFromConfig);
-
-    getExistingPushSubscription().then((sub) => {
-      const perm = getNotificationPermission();
-      setPushActiveOnDevice(Boolean(sub) && perm === "granted");
-    });
 
     if (isSupabaseConfigured && supabase) {
       supabase.auth.getSession().then(({ data }) => {
@@ -295,75 +278,15 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     }
   }
 
-  async function handleTogglePushDevice() {
+  function handleTestarBannerLocal() {
     setPushError(null);
-    setPushFeedback(null);
-    setPushBusy(true);
-    try {
-      if (pushActiveOnDevice) {
-        const res = await unsubscribeFromPushNotifications();
-        if (!res.ok) {
-          setPushError(res.error || "Erro ao desativar notificações.");
-          return;
-        }
-        setPushActiveOnDevice(false);
-        await updatePrefsNotif(
-          (prev) => ({
-            ...prev,
-            ativadasNoAparelho: false,
-          }),
-          false
-        );
-        setPushFeedback("Notificações desativadas neste aparelho.");
-      } else {
-        const res = await subscribeToPushNotifications();
-        if (!res.ok) {
-          setPushError(res.error || "Não foi possível ativar notificações.");
-          return;
-        }
-        setPushActiveOnDevice(true);
-        await updatePrefsNotif(
-          (prev) => ({
-            ...prev,
-            ativadasNoAparelho: true,
-          }),
-          false
-        );
-        setPushFeedback("Notificações ativadas com sucesso neste celular!");
-      }
-    } finally {
-      setPushBusy(false);
-    }
-  }
-
-  async function handleSendTestPush() {
-    setPushError(null);
-    setPushFeedback(null);
-    setPushTestBusy(true);
-    // Dispara imediatamente o banner flutuante estilo celular descendo do topo
     triggerTestBanner();
-    try {
-      if (pushActiveOnDevice) {
-        const res = await sendTestPushNotification();
-        if (!res.ok) {
-          setPushError(
-            res.error ||
-              "Banner no app exibido, mas o Web Push nativo retornou erro."
-          );
-          return;
-        }
-        setPushFeedback(
-          "Notificação de teste exibida no topo e enviada via Push!"
-        );
-      } else {
-        setPushFeedback(
-          "Notificação de teste exibida no topo da tela! Ative o Push acima para receber também com o app fechado."
-        );
-      }
-      setTimeout(() => setPushFeedback(null), 4500);
-    } finally {
-      setPushTestBusy(false);
-    }
+    setPushFeedback("Banner de teste exibido no topo da tela!");
+    setTimeout(() => {
+      setPushFeedback((curr) =>
+        curr === "Banner de teste exibido no topo da tela!" ? null : curr
+      );
+    }, 3000);
   }
 
   function updateDia(diaKey: DiaSemanaKey, patch: Partial<JornadaDia>) {
@@ -1066,7 +989,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           </Button>
         </form>
 
-        {/* BLOCO 4 — Notificações no Celular (Web Push Nativas) */}
+        {/* BLOCO 4 — Notificações e Alertas no App */}
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1074,25 +997,16 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
                 4
               </span>
               <h3 className="text-sm font-bold text-ink-primary">
-                Notificações no Celular
+                Notificações e Alertas no App
               </h3>
             </div>
-            {pushActiveOnDevice && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-mint-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-brand">
-                <Check className="h-3 w-3" />
-                Ativo neste aparelho
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1 rounded-full bg-mint-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-brand">
+              <Bell className="h-3 w-3" />
+              Banner no topo
+            </span>
           </div>
 
           <div className="rounded-2xl bg-surface border border-mint-border/70 p-4 shadow-card space-y-3.5">
-            {isIosOutsideStandalone() && !pushError && (
-              <div className="rounded-xl bg-sand-warm border border-sand-border px-3 py-2 text-xs font-medium text-amber-dark leading-relaxed">
-                No iPhone, adicione o app à Tela de Início e abra pelo ícone
-                para ativar notificações.
-              </div>
-            )}
-
             {pushError && (
               <div className="rounded-xl bg-sand-warm border border-sand-border px-3 py-2 text-xs font-medium text-amber-dark leading-relaxed">
                 {pushError}
@@ -1102,39 +1016,6 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
             {pushFeedback && (
               <div className="rounded-xl bg-mint-soft px-3 py-2 text-xs font-semibold text-emerald-brand">
                 {pushFeedback}
-              </div>
-            )}
-
-            {/* Botão principal de ativação */}
-            {!pushActiveOnDevice ? (
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                fullWidth
-                disabled={pushBusy}
-                onClick={() => void handleTogglePushDevice()}
-                leftIcon={<BellRing className="h-4 w-4" />}
-                className="bg-forest hover:bg-emerald-brand"
-              >
-                {pushBusy
-                  ? "Ativando..."
-                  : "Ativar notificações neste celular"}
-              </Button>
-            ) : (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-mint-soft/75 px-3.5 py-2.5 border border-mint-border/70">
-                <div className="flex items-center gap-2 text-xs font-semibold text-forest">
-                  <Bell className="h-4 w-4 text-emerald-brand shrink-0" />
-                  <span>✓ Ativo neste aparelho</span>
-                </div>
-                <button
-                  type="button"
-                  disabled={pushBusy}
-                  onClick={() => void handleTogglePushDevice()}
-                  className="text-[11px] font-semibold text-ink-secondary hover:text-amber-dark transition-colors"
-                >
-                  {pushBusy ? "..." : "Desativar"}
-                </button>
               </div>
             )}
 
@@ -1461,17 +1342,14 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
               </div>
             </div>
 
-            {/* Botão discreto de teste imediato */}
+            {/* Botão de teste 100% local */}
             <button
               type="button"
-              disabled={pushTestBusy}
-              onClick={() => void handleSendTestPush()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-canvas py-2 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/70 transition-colors disabled:opacity-50"
+              onClick={handleTestarBannerLocal}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-mint-soft py-2.5 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors"
             >
               <Send className="h-3.5 w-3.5" />
-              {pushTestBusy
-                ? "Enviando teste..."
-                : "Enviar notificação de teste agora"}
+              Testar banner de notificação agora
             </button>
           </div>
         </section>

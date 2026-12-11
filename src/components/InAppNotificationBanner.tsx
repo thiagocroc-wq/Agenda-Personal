@@ -262,12 +262,12 @@ export function InAppNotificationProvider({
   const triggerTestBanner = useCallback(() => {
     const testAlert: AlertaDiario = {
       id: `alerta-teste-${Date.now()}`,
-      categoria: "teste",
-      titulo: "Notificações funcionando!",
+      categoria: "recebimentos",
+      titulo: "Recebimentos de hoje • R$ 350,00",
       descricao:
-        "É assim que seus avisos de agenda, check-in e recebimentos aparecerão no topo do Eu! Personal!.",
+        "2 alunos com vencimento hoje. Toque para ver no Financeiro.",
       acaoLabel: "Ver",
-      destinoUrl: "/",
+      destinoUrl: "/financeiro",
       tom: "mint",
       lido: false,
       criadoEm: new Date().toISOString(),
