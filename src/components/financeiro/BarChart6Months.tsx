@@ -66,12 +66,12 @@ export function BarChart6Months({
     setActiveSlide(idx);
   }
 
-  // Coordenadas SVG para o Slide 2 (Linha Fina e Elegante)
+  // Coordenadas SVG compactas para caber em h-[176px]
   const svgW = 320;
-  const svgH = 124;
+  const svgH = 88;
   const padX = 24;
-  const padTop = 34;
-  const padBottom = 12;
+  const padTop = 26;
+  const padBottom = 8;
   const plotH = svgH - padTop - padBottom;
 
   const linePoints = useMemo(() => {
@@ -98,61 +98,56 @@ export function BarChart6Months({
   const selectedPoint = linePoints[selectedIndex] ?? null;
 
   return (
-    <div className="rounded-3xl bg-white p-5 shadow-card border border-slate-200/60 space-y-3.5">
-      {/* Cabeçalho com alternador compacto Barras | Linha */}
+    <div className="rounded-3xl bg-white p-4 h-[176px] shadow-card border border-slate-200/60 flex flex-col justify-between">
+      {/* Cabeçalho compacto */}
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-bold tracking-tight text-forest">
-            Evolução (6 meses)
-          </h2>
-          <p className="text-[11px] text-ink-muted">
-            Toque em um mês para filtrar
-          </p>
-        </div>
+        <h2 className="text-xs font-bold tracking-tight text-forest">
+          Evolução (6 meses)
+        </h2>
 
         <div className="inline-flex items-center rounded-full bg-canvas p-0.5">
           <button
             type="button"
             onClick={() => scrollToSlide(0)}
             className={[
-              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors",
               activeSlide === 0
                 ? "bg-forest text-white shadow-sm"
                 : "text-ink-secondary hover:text-forest",
             ].join(" ")}
           >
-            <BarChart3 className="h-3 w-3" />
+            <BarChart3 className="h-2.5 w-2.5" />
             Barras
           </button>
           <button
             type="button"
             onClick={() => scrollToSlide(1)}
             className={[
-              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors",
               activeSlide === 1
                 ? "bg-forest text-white shadow-sm"
                 : "text-ink-secondary hover:text-forest",
             ].join(" ")}
           >
-            <TrendingUp className="h-3 w-3" />
+            <TrendingUp className="h-2.5 w-2.5" />
             Linha
           </button>
         </div>
       </div>
 
-      {/* Carrossel horizontal deslizante: Barras Finas | Linha Fina SVG */}
+      {/* Carrossel horizontal deslizante */}
       <div
         ref={carouselRef}
         onScroll={handleScroll}
         className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {/* SLIDE 1 — Barras Finas e Elegantes (w-2.5 / 10px, max 110px, sem borda tracejada) */}
-        <div className="min-w-full snap-center space-y-3">
-          <div className="grid grid-cols-6 items-end gap-2 pt-2">
+        {/* SLIDE 1 — Barras Elegantes (w-4 / 16px, h-[76px], sem amarelo forte) */}
+        <div className="min-w-full snap-center">
+          <div className="grid grid-cols-6 items-end gap-1.5">
             {data.map((item) => {
               const totalPx =
                 item.valorBruto > 0
-                  ? Math.max(14, Math.round((item.valorBruto / maxValor) * 110))
+                  ? Math.max(10, Math.round((item.valorBruto / maxValor) * 76))
                   : 0;
 
               const pagoRatio =
@@ -171,9 +166,8 @@ export function BarChart6Months({
                   key={item.competenciaMes}
                   type="button"
                   onClick={() => onSelectMonth?.(item.competenciaMes)}
-                  className="group flex flex-col items-center justify-end gap-1.5 focus:outline-none"
+                  className="group flex flex-col items-center justify-end gap-1 focus:outline-none"
                 >
-                  {/* Valor discreto acima da barra */}
                   <span
                     className={[
                       "text-[10px] tabular-nums leading-none whitespace-nowrap transition-colors",
@@ -185,46 +179,44 @@ export function BarChart6Months({
                     {formatCompactTopValue(item.valorBruto)}
                   </span>
 
-                  {/* Área fixa de 110px para alinhamento limpo */}
-                  <div className="flex h-[110px] w-full items-end justify-center">
+                  <div className="flex h-[76px] w-full items-end justify-center">
                     {item.valorBruto > 0 ? (
                       <div
                         style={{ height: `${totalPx}px` }}
-                        className="flex w-2.5 flex-col justify-end gap-[2px] rounded-full overflow-hidden"
+                        className="flex w-4 flex-col justify-end overflow-hidden rounded-t-md rounded-b-[3px]"
                       >
                         {atrasoPx > 0 && (
                           <div
-                            style={{ flexGrow: Math.max(1, atrasoPx), minHeight: 4 }}
-                            className="w-full rounded-full bg-[#FECACA]"
+                            style={{ flexGrow: Math.max(1, atrasoPx), minHeight: 3 }}
+                            className="w-full bg-[#FCA5A5]"
                           />
                         )}
                         {aVencerPx > 0 && (
                           <div
-                            style={{ flexGrow: Math.max(1, aVencerPx), minHeight: 4 }}
-                            className="w-full rounded-full bg-[#FDE68A]"
+                            style={{ flexGrow: Math.max(1, aVencerPx), minHeight: 3 }}
+                            className="w-full bg-[#B8D8C9]"
                           />
                         )}
                         {pagoPx > 0 && (
                           <div
-                            style={{ flexGrow: Math.max(1, pagoPx), minHeight: 6 }}
+                            style={{ flexGrow: Math.max(1, pagoPx), minHeight: 4 }}
                             className={[
-                              "w-full rounded-full transition-colors",
+                              "w-full transition-colors",
                               item.isSelecionado
                                 ? "bg-[#1C6B51]"
-                                : "bg-[#1C6B51]/65 group-hover:bg-[#1C6B51]",
+                                : "bg-[#1C6B51]/70 group-hover:bg-[#1C6B51]",
                             ].join(" ")}
                           />
                         )}
                       </div>
                     ) : (
-                      <div className="h-1 w-2.5 rounded-full bg-slate-200" />
+                      <div className="h-[3px] w-4 rounded-full bg-slate-200" />
                     )}
                   </div>
 
-                  {/* Nome curto do mês */}
                   <span
                     className={[
-                      "text-[11px] leading-none transition-colors",
+                      "text-[10px] leading-none transition-colors",
                       item.isSelecionado
                         ? "font-bold text-forest"
                         : "font-medium text-ink-muted group-hover:text-ink-primary",
@@ -236,165 +228,129 @@ export function BarChart6Months({
               );
             })}
           </div>
-
-          <div className="flex items-center justify-center gap-4 text-[10px] font-medium text-slate-500">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#1C6B51]" />
-              Pago
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#FDE68A]" />
-              A vencer
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#FECACA]" />
-              Em atraso
-            </span>
-          </div>
         </div>
 
-        {/* SLIDE 2 — Linha Fina e Elegante (strokeWidth 1.75, degradê 0.14->0, 1 ponto r=3/mês) */}
-        <div className="min-w-full snap-center space-y-2">
-          <div className="w-full">
-            <svg
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              className="w-full h-[134px] overflow-visible"
-              role="img"
-              aria-label="Gráfico de linha de evolução de faturamento nos últimos 6 meses"
-            >
-              <defs>
-                <linearGradient id="mintLineAreaSoft" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1C6B51" stopOpacity="0.14" />
-                  <stop offset="100%" stopColor="#1C6B51" stopOpacity="0" />
-                </linearGradient>
-              </defs>
+        {/* SLIDE 2 — Linha Fina e Elegante (strokeWidth 1.75, degradê 0.12->0, 1 ponto r=3/mês) */}
+        <div className="min-w-full snap-center">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            className="w-full h-[88px] overflow-visible"
+            role="img"
+            aria-label="Gráfico de linha de evolução de faturamento nos últimos 6 meses"
+          >
+            <defs>
+              <linearGradient id="mintLineGradCompact" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#1C6B51" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="#1C6B51" stopOpacity="0" />
+              </linearGradient>
+            </defs>
 
-              {/* Linhas guia sutis */}
-              {[0.25, 0.5, 0.75, 1].map((frac) => {
-                const y = padTop + plotH * frac;
-                return (
-                  <line
-                    key={frac}
-                    x1={padX - 6}
-                    x2={svgW - padX + 6}
-                    y1={y}
-                    y2={y}
-                    stroke="#F1F5F3"
-                    strokeWidth="1"
-                  />
-                );
-              })}
+            {areaFillD && <path d={areaFillD} fill="url(#mintLineGradCompact)" />}
 
-              {/* Degradê suave abaixo da curva */}
-              {areaFillD && <path d={areaFillD} fill="url(#mintLineAreaSoft)" />}
+            {smoothLineD && (
+              <path
+                d={smoothLineD}
+                fill="none"
+                stroke="#1C6B51"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
 
-              {/* Linha curva fina (1.75px) em Esmeralda */}
-              {smoothLineD && (
-                <path
-                  d={smoothLineD}
-                  fill="none"
-                  stroke="#1C6B51"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-
-              {/* Exatamente 1 ponto circular pequeno (r=3) por mês */}
-              {linePoints.map((pt, idx) => {
-                const isSel = idx === selectedIndex;
-                return (
-                  <g
-                    key={pt.item.competenciaMes}
-                    className="cursor-pointer"
-                    onClick={() => onSelectMonth?.(pt.item.competenciaMes)}
-                  >
-                    <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isSel ? 4 : 3}
-                      fill={isSel ? "#FFFFFF" : "#1C6B51"}
-                      stroke="#1C6B51"
-                      strokeWidth={isSel ? 2 : 0}
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Balão escuro compacto (#123B2D) apenas no mês selecionado */}
-              {selectedPoint && (() => {
-                const label = formatCurrency(selectedPoint.item.valorBruto);
-                const pillW = Math.max(78, label.length * 6.5 + 18);
-                const pillH = 22;
-                const clampedX = Math.max(
-                  pillW / 2 + 4,
-                  Math.min(svgW - pillW / 2 - 4, selectedPoint.x)
-                );
-                const pillY = Math.max(2, selectedPoint.y - pillH - 10);
-
-                return (
-                  <g>
-                    <rect
-                      x={clampedX - pillW / 2}
-                      y={pillY}
-                      width={pillW}
-                      height={pillH}
-                      rx={11}
-                      fill="#123B2D"
-                    />
-                    <text
-                      x={clampedX}
-                      y={pillY + 14.5}
-                      textAnchor="middle"
-                      fill="#FFFFFF"
-                      fontSize="10.5"
-                      fontWeight="600"
-                    >
-                      {label}
-                    </text>
-                  </g>
-                );
-              })()}
-            </svg>
-
-            {/* Rótulos dos 6 meses */}
-            <div className="grid grid-cols-6 gap-1.5 mt-1">
-              {data.map((item) => (
-                <button
-                  key={item.competenciaMes}
-                  type="button"
-                  onClick={() => onSelectMonth?.(item.competenciaMes)}
-                  className={[
-                    "text-center text-[11px] leading-none py-0.5 transition-colors",
-                    item.isSelecionado
-                      ? "font-bold text-forest"
-                      : "font-medium text-ink-muted hover:text-ink-primary",
-                  ].join(" ")}
+            {/* Apenas 1 ponto circular pequeno (r=3) por mês */}
+            {linePoints.map((pt, idx) => {
+              const isSel = idx === selectedIndex;
+              return (
+                <g
+                  key={pt.item.competenciaMes}
+                  className="cursor-pointer"
+                  onClick={() => onSelectMonth?.(pt.item.competenciaMes)}
                 >
-                  {item.labelCurto}
-                </button>
-              ))}
-            </div>
+                  <circle cx={pt.x} cy={pt.y} r="12" fill="transparent" />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isSel ? 3.5 : 3}
+                    fill={isSel ? "#FFFFFF" : "#1C6B51"}
+                    stroke="#1C6B51"
+                    strokeWidth={isSel ? 1.75 : 0}
+                  />
+                </g>
+              );
+            })}
+
+            {/* Balão escuro compacto apenas no mês selecionado */}
+            {selectedPoint && (() => {
+              const label = formatCurrency(selectedPoint.item.valorBruto);
+              const pillW = Math.max(72, label.length * 6 + 16);
+              const pillH = 20;
+              const clampedX = Math.max(
+                pillW / 2 + 4,
+                Math.min(svgW - pillW / 2 - 4, selectedPoint.x)
+              );
+              const pillY = Math.max(1, selectedPoint.y - pillH - 8);
+
+              return (
+                <g>
+                  <rect
+                    x={clampedX - pillW / 2}
+                    y={pillY}
+                    width={pillW}
+                    height={pillH}
+                    rx={10}
+                    fill="#123B2D"
+                  />
+                  <text
+                    x={clampedX}
+                    y={pillY + 13.5}
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize="10"
+                    fontWeight="600"
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            })()}
+          </svg>
+
+          <div className="grid grid-cols-6 gap-1.5 mt-1">
+            {data.map((item) => (
+              <button
+                key={item.competenciaMes}
+                type="button"
+                onClick={() => onSelectMonth?.(item.competenciaMes)}
+                className={[
+                  "text-center text-[10px] leading-none transition-colors",
+                  item.isSelecionado
+                    ? "font-bold text-forest"
+                    : "font-medium text-ink-muted hover:text-ink-primary",
+                ].join(" ")}
+              >
+                {item.labelCurto}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       {/* Bolinhas indicadoras clicáveis (• •) */}
-      <div className="flex items-center justify-center gap-2 pt-0.5">
+      <div className="flex items-center justify-center gap-1.5">
         {([0, 1] as const).map((idx) => (
           <button
             key={idx}
             type="button"
             onClick={() => scrollToSlide(idx)}
             aria-label={
-              idx === 0 ? "Ver gráfico de barras finas" : "Ver gráfico de linha fina"
+              idx === 0 ? "Ver gráfico de barras" : "Ver gráfico de linha"
             }
             className={[
-              "h-2 rounded-full transition-all duration-300",
+              "h-1.5 rounded-full transition-all duration-300",
               activeSlide === idx
-                ? "w-5 bg-forest"
-                : "w-2 bg-slate-300 hover:bg-slate-400",
+                ? "w-4 bg-forest"
+                : "w-1.5 bg-slate-300 hover:bg-slate-400",
             ].join(" ")}
           />
         ))}

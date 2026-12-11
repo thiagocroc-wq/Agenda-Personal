@@ -23,6 +23,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CalendarClock,
+  Bell,
 } from "lucide-react";
 import {
   Aluno,
@@ -56,9 +57,20 @@ import {
   formatWhatsappMask,
   getCompetenciaAtual,
   isoToDateKey,
+  toDateKey,
 } from "@/lib/format";
+import {
+  calcularDiasAtraso,
+  calcularDiasRestantes,
+  formatFormaPagamentoLabel,
+} from "@/services/finance";
 import { Badge, BadgeVariant, Button, Card, Modal } from "@/components/ui";
 import { ExtratoAlunoModal } from "@/components/financeiro/ExtratoAlunoModal";
+import { ReceberModal } from "@/components/financeiro/ReceberModal";
+import {
+  MensagemCobrancaModal,
+  ModoMensagemFinanceiro,
+} from "@/components/financeiro/MensagemCobrancaModal";
 import { AlunoAvatar } from "./AlunoAvatar";
 
 interface AlunoDetailModalProps {
@@ -112,6 +124,10 @@ export function AlunoDetailModal({
 }: AlunoDetailModalProps) {
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [extratoOpen, setExtratoOpen] = useState(false);
+  const [receberOpen, setReceberOpen] = useState(false);
+  const [mensagemModo, setMensagemModo] =
+    useState<ModoMensagemFinanceiro | null>(null);
+  const [financeFeedback, setFinanceFeedback] = useState<string | null>(null);
   const [linkMenuOpen, setLinkMenuOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [notaDraft, setNotaDraft] = useState("");
@@ -199,6 +215,9 @@ export function AlunoDetailModal({
     setActiveAulaId(null);
     setRescheduleMode(false);
     setAulaActionFeedback(null);
+    setReceberOpen(false);
+    setMensagemModo(null);
+    setFinanceFeedback(null);
   }, [open, aluno]);
 
   if (!aluno) return null;
@@ -211,16 +230,38 @@ export function AlunoDetailModal({
     )
     .slice(0, 6);
 
-  const isPendenteOuAtrasado =
-    pagamentoAtual &&
-    (pagamentoAtual.status === "pendente" ||
-      pagamentoAtual.status === "atrasado");
+  const hojeKey = toDateKey(new Date());
+  const isPagoAtual = !pagamentoAtual || pagamentoAtual.status === "pago";
+  const isEmAtrasoAtual =
+    Boolean(pagamentoAtual) &&
+    pagamentoAtual!.status !== "pago" &&
+    pagamentoAtual!.dataVencimento < hojeKey;
+  const isAVencerAtual =
+    Boolean(pagamentoAtual) &&
+    pagamentoAtual!.status !== "pago" &&
+    pagamentoAtual!.dataVencimento >= hojeKey;
 
-  const statusFinanceiroLabel =
-    pagamentoAtual?.status === "atrasado"
-      ? "Atrasado"
-      : pagamentoAtual?.status === "pendente"
-        ? "Pendente"
+  const diasAtrasoAtual = isEmAtrasoAtual
+    ? calcularDiasAtraso(pagamentoAtual!.dataVencimento)
+    : 0;
+  const diasRestantesAtual = isAVencerAtual
+    ? calcularDiasRestantes(pagamentoAtual!.dataVencimento)
+    : -1;
+  const podeLembrarAtual =
+    isAVencerAtual && diasRestantesAtual >= 0 && diasRestantesAtual <= 3;
+
+  const detalheVencimentoAtual = isEmAtrasoAtual
+    ? `Atrasado há ${diasAtrasoAtual} ${diasAtrasoAtual === 1 ? "dia" : "dias"}`
+    : isAVencerAtual
+      ? diasRestantesAtual <= 0
+        ? "Vence hoje"
+        : diasRestantesAtual === 1
+          ? "Vence amanhã"
+          : diasRestantesAtual <= 3
+            ? `Vence em ${diasRestantesAtual} dias`
+            : `Vence dia ${pagamentoAtual!.dataVencimento.split("-").slice(1).reverse().join("/")}`
+      : pagamentoAtual?.formaPagamento
+        ? `Pago via ${formatFormaPagamentoLabel(pagamentoAtual.formaPagamento)}`
         : "Em dia";
 
   const notaChanged =
@@ -407,50 +448,108 @@ export function AlunoDetailModal({
           </div>
         </div>
 
-        {/* Status financeiro do mês atual */}
+        {/* Status financeiro do mês atual (unificado com Financeiro) */}
         <div
           className={[
-            "flex items-center justify-between gap-2 rounded-2xl px-4 py-3 border",
-            isPendenteOuAtrasado
-              ? "bg-sand-warm border-sand-border"
-              : "bg-mint-soft/75 border-mint-border/70",
+            "rounded-2xl px-4 py-3 border space-y-2.5",
+            isEmAtrasoAtual
+              ? "bg-[#FEF2F2] border-[#FECACA]"
+              : isAVencerAtual
+                ? "bg-[#FDF3E3] border-sand-border"
+                : "bg-[#E8F3EE]/80 border-mint-border/70",
           ].join(" ")}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Wallet
-              className={[
-                "h-4 w-4 shrink-0",
-                isPendenteOuAtrasado
-                  ? "text-amber-brand"
-                  : "text-emerald-brand",
-              ].join(" ")}
-            />
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-ink-secondary">
-                Financeiro do mês
-              </p>
-              <div className="mt-0.5 flex items-center gap-2">
-                <Badge variant={isPendenteOuAtrasado ? "warning" : "positive"}>
-                  {statusFinanceiroLabel}
-                </Badge>
-                {pagamentoAtual && (
-                  <span className="text-xs font-semibold tabular-nums text-ink-primary">
-                    {formatCurrency(pagamentoAtual.valor)}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Wallet
+                className={[
+                  "h-4 w-4 shrink-0",
+                  isEmAtrasoAtual
+                    ? "text-[#DC2626]"
+                    : isAVencerAtual
+                      ? "text-[#D98A2B]"
+                      : "text-[#1C6B51]",
+                ].join(" ")}
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-ink-secondary">
+                  Financeiro do mês •{" "}
+                  <span
+                    className={
+                      isEmAtrasoAtual
+                        ? "font-semibold text-[#DC2626]"
+                        : isAVencerAtual
+                          ? "font-semibold text-[#D98A2B]"
+                          : "font-semibold text-[#1C6B51]"
+                    }
+                  >
+                    {detalheVencimentoAtual}
                   </span>
-                )}
+                </p>
+                <div className="mt-1 flex items-center gap-2">
+                  {isEmAtrasoAtual ? (
+                    <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#DC2626]">
+                      Em atraso
+                    </span>
+                  ) : isAVencerAtual ? (
+                    <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#D98A2B]">
+                      A vencer
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#1C6B51]">
+                      {pagamentoAtual && isPagoAtual ? "Pago" : "Em dia"}
+                    </span>
+                  )}
+                  {pagamentoAtual && (
+                    <span className="text-xs font-bold tabular-nums text-ink-primary">
+                      {formatCurrency(pagamentoAtual.valor)}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
-          {isPendenteOuAtrasado && pagamentoAtual && onOpenCobranca && (
-            <Button
-              variant="warm"
-              size="sm"
-              onClick={() => onOpenCobranca(pagamentoAtual, aluno)}
-              className="bg-surface/90"
-            >
-              Cobrar
-            </Button>
+          {financeFeedback && (
+            <p className="text-[11px] font-semibold text-emerald-brand">
+              {financeFeedback}
+            </p>
+          )}
+
+          {/* Botões inteligentes na parcela em aberto */}
+          {pagamentoAtual && !isPagoAtual && (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-black/5">
+              {podeLembrarAtual && (
+                <button
+                  type="button"
+                  onClick={() => setMensagemModo("lembrar")}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-[#1C6B51] shadow-sm hover:bg-mint-soft transition-colors"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  Lembrar
+                </button>
+              )}
+
+              {isEmAtrasoAtual && (
+                <button
+                  type="button"
+                  onClick={() => setMensagemModo("cobrar")}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-[#DC2626] shadow-sm hover:bg-[#FEE2E2] transition-colors"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Cobrar
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setReceberOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1C6B51] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-hover transition-colors"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Marcar pago
+              </button>
+            </div>
           )}
         </div>
 
@@ -894,6 +993,26 @@ export function AlunoDetailModal({
         competenciaMes={getCompetenciaAtual()}
         aulas={aulasAluno}
         pagamento={pagamentoAtual ?? null}
+      />
+
+      <ReceberModal
+        open={receberOpen}
+        onClose={() => setReceberOpen(false)}
+        pagamento={pagamentoAtual ?? null}
+        aluno={aluno}
+        onConfirmed={(msg) => {
+          setFinanceFeedback(msg);
+          setTimeout(() => setFinanceFeedback(null), 2600);
+        }}
+      />
+
+      <MensagemCobrancaModal
+        open={Boolean(mensagemModo)}
+        onClose={() => setMensagemModo(null)}
+        modo={mensagemModo ?? "lembrar"}
+        pagamento={pagamentoAtual ?? null}
+        aluno={aluno}
+        config={configParaConflito}
       />
     </Modal>
   );

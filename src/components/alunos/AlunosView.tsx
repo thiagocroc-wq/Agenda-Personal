@@ -9,7 +9,15 @@ import {
   getLocais,
   getPagamentos,
 } from "@/services/database";
-import { formatPlanoResumo, getCompetenciaAtual } from "@/lib/format";
+import {
+  formatPlanoResumo,
+  getCompetenciaAtual,
+  toDateKey,
+} from "@/lib/format";
+import {
+  calcularDiasAtraso,
+  calcularDiasRestantes,
+} from "@/services/finance";
 import { Badge, Card } from "@/components/ui";
 import { LocaisModal } from "@/components/locais/LocaisModal";
 import { AlunoAvatar } from "./AlunoAvatar";
@@ -56,6 +64,8 @@ export function AlunosView() {
     window.addEventListener(DB_UPDATED_EVENT, handleUpdate);
     return () => window.removeEventListener(DB_UPDATED_EVENT, handleUpdate);
   }, [loadData]);
+
+  const hojeKey = toDateKey(new Date());
 
   const locaisMap = useMemo(
     () => new Map(locais.map((l) => [l.id, l])),
@@ -186,14 +196,36 @@ export function AlunosView() {
               aluno.aulasNoPacote
             );
 
-            const statusFinanceiroBadge =
-              aluno.status === "inativo"
-                ? { label: "Inativo", variant: "neutral" as const }
-                : pag?.status === "atrasado"
-                  ? { label: "Atrasado", variant: "warning" as const }
-                  : pag?.status === "pendente"
-                    ? { label: "Pendente", variant: "warning" as const }
-                    : { label: "Em dia", variant: "positive" as const };
+            const isPago = !pag || pag.status === "pago";
+            const isEmAtraso =
+              aluno.status !== "inativo" &&
+              Boolean(pag) &&
+              pag!.status !== "pago" &&
+              pag!.dataVencimento < hojeKey;
+            const isAVencer =
+              aluno.status !== "inativo" &&
+              Boolean(pag) &&
+              pag!.status !== "pago" &&
+              pag!.dataVencimento >= hojeKey;
+
+            const diasAtraso = isEmAtraso
+              ? calcularDiasAtraso(pag!.dataVencimento)
+              : 0;
+            const diasRestantes = isAVencer
+              ? calcularDiasRestantes(pag!.dataVencimento)
+              : -1;
+
+            const subtituloVencimento = isEmAtraso
+              ? `Atrasado há ${diasAtraso} ${diasAtraso === 1 ? "dia" : "dias"}`
+              : isAVencer
+                ? diasRestantes <= 0
+                  ? "Vence hoje"
+                  : diasRestantes === 1
+                    ? "Vence amanhã"
+                    : diasRestantes <= 3
+                      ? `Vence em ${diasRestantes} dias`
+                      : `Vence dia ${pag!.dataVencimento.split("-").slice(1).reverse().join("/")}`
+                : null;
 
             return (
               <Card
@@ -221,12 +253,34 @@ export function AlunosView() {
                         {planoResumo}
                       </span>
                     </p>
+                    {subtituloVencimento && (
+                      <p
+                        className={[
+                          "mt-0.5 truncate text-[11px] font-semibold tabular-nums",
+                          isEmAtraso ? "text-[#DC2626]" : "text-[#D98A2B]",
+                        ].join(" ")}
+                      >
+                        {subtituloVencimento}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <Badge variant={statusFinanceiroBadge.variant}>
-                      {statusFinanceiroBadge.label}
-                    </Badge>
+                    {aluno.status === "inativo" ? (
+                      <Badge variant="neutral">Inativo</Badge>
+                    ) : isEmAtraso ? (
+                      <span className="inline-flex items-center rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
+                        Em atraso
+                      </span>
+                    ) : isAVencer ? (
+                      <span className="inline-flex items-center rounded-full bg-[#FDF3E3] px-2.5 py-0.5 text-[11px] font-bold text-[#D98A2B]">
+                        A vencer
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-[#E8F3EE] px-2.5 py-0.5 text-[11px] font-bold text-[#1C6B51]">
+                        {pag && isPago ? "Pago" : "Em dia"}
+                      </span>
+                    )}
                     {aluno.creditosReposicao > 0 && (
                       <Badge
                         variant="warning"
