@@ -34,6 +34,8 @@ alter table public.alunos add column if not exists forma_pagamento_padrao text;
 alter table public.aulas add column if not exists confirmacao_enviada_em timestamptz;
 alter table public.aulas add column if not exists aluno_confirmou boolean not null default false;
 alter table public.pagamentos add column if not exists ultimo_envio_cobranca timestamptz;
+alter table public.pagamentos add column if not exists descricao text;
+alter table public.pagamentos alter column aluno_id drop not null;
 
 -- 2. LOCAIS (ACADEMIAS / CONDOMÍNIOS)
 create table if not exists public.locais (

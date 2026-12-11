@@ -55,7 +55,8 @@ export type FormaPagamento = "pix" | "cartao" | "dinheiro" | "transferencia";
 
 export interface Pagamento {
   id: string;
-  alunoId: string;
+  alunoId: string; // vazio ("") quando for lançamento avulso sem aluno vinculado
+  descricao?: string; // ex: "Avaliação Física", "Consultoria Online"
   competenciaMes: string; // formato "YYYY-MM"
   valor: number;
   dataVencimento: string; // formato "YYYY-MM-DD"

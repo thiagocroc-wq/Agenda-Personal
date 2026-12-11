@@ -702,7 +702,8 @@ function mapBloqueioToRow(b: BloqueioHorario, userId: string) {
 function mapPagamentoFromRow(r: any): Pagamento {
   return {
     id: r.id,
-    alunoId: r.aluno_id,
+    alunoId: r.aluno_id ?? "",
+    descricao: r.descricao ?? undefined,
     competenciaMes: r.competencia_mes,
     valor: Number(r.valor ?? 0),
     dataVencimento: r.data_vencimento,
@@ -717,7 +718,8 @@ function mapPagamentoToRow(p: Pagamento, userId: string) {
   return {
     id: p.id,
     user_id: userId,
-    aluno_id: p.alunoId,
+    aluno_id: p.alunoId || null,
+    descricao: p.descricao ?? null,
     competencia_mes: p.competenciaMes,
     valor: p.valor,
     data_vencimento: p.dataVencimento,
@@ -1564,9 +1566,20 @@ export async function getPagamentos(
 export async function savePagamento(pagamento: Pagamento): Promise<Pagamento> {
   const userId = await getActiveUserId();
   if (userId && supabase) {
-    await supabase
-      .from("pagamentos")
-      .upsert(mapPagamentoToRow(pagamento, userId));
+    const row = mapPagamentoToRow(pagamento, userId);
+    const { error } = await supabase.from("pagamentos").upsert(row);
+    if (error) {
+      if (pagamento.alunoId && error.message.toLowerCase().includes("descricao")) {
+        const { descricao: _ignored, ...rowWithoutDesc } = row;
+        void _ignored;
+        const retry = await supabase.from("pagamentos").upsert(rowWithoutDesc);
+        if (retry.error) {
+          throw new Error(`Erro ao salvar pagamento: ${retry.error.message}`);
+        }
+      } else {
+        throw new Error(`Erro ao salvar lançamento no Supabase: ${error.message}`);
+      }
+    }
     notifyDbUpdated();
     return pagamento;
   }
