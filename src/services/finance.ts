@@ -64,11 +64,22 @@ export function calcularValorHoraAluno(aluno: Aluno): number {
   return aluno.valorPlano / 8;
 }
 
+export function formatCompetenciaShortWithYear(competenciaMes: string): string {
+  const [ano, mes] = competenciaMes.split("-").map(Number);
+  const date = new Date(ano, mes - 1, 1);
+  const m = date
+    .toLocaleDateString("pt-BR", { month: "short" })
+    .replace(".", "");
+  return `${m.charAt(0).toUpperCase() + m.slice(1)} ${ano}`;
+}
+
 export interface EvolucaoMesItem {
   competenciaMes: string;
   labelCurto: string;
   valorBruto: number;
   valorRecebido: number;
+  valorAReceber: number;
+  valorEmAtraso: number;
   isSelecionado: boolean;
 }
 
@@ -77,6 +88,7 @@ export function calcularEvolucao6Meses(
   pagamentos: Pagamento[]
 ): EvolucaoMesItem[] {
   const items: EvolucaoMesItem[] = [];
+  const hojeKey = toDateKey(new Date());
 
   for (let offset = -5; offset <= 0; offset++) {
     const comp = shiftCompetencia(competenciaMes, offset);
@@ -85,12 +97,20 @@ export function calcularEvolucao6Meses(
     const valorRecebido = pagsMes
       .filter((p) => p.status === "pago")
       .reduce((acc, p) => acc + p.valor, 0);
+    const valorEmAtraso = pagsMes
+      .filter((p) => p.status !== "pago" && p.dataVencimento < hojeKey)
+      .reduce((acc, p) => acc + p.valor, 0);
+    const valorAReceber = pagsMes
+      .filter((p) => p.status !== "pago" && p.dataVencimento >= hojeKey)
+      .reduce((acc, p) => acc + p.valor, 0);
 
     items.push({
       competenciaMes: comp,
       labelCurto: formatCompetenciaShort(comp),
       valorBruto,
       valorRecebido,
+      valorAReceber,
+      valorEmAtraso,
       isSelecionado: offset === 0,
     });
   }
@@ -312,9 +332,11 @@ export function calcularRentabilidadePorLocal(params: {
 export interface ResumoFinanceiroMes {
   faturamentoBruto: number;
   recebido: number;
-  aReceber: number;
+  aReceber: number; // estritamente não vencidos (dataVencimento >= hoje)
+  emAtraso: number; // estritamente vencidos (dataVencimento < hoje)
   totalTaxasAcademias: number;
   totalCustoDeslocamento: number;
+  saldoLiquidoEstimado: number; // recebido - deslocamento
   lucroLiquidoEstimado: number;
 }
 
@@ -324,6 +346,7 @@ export function calcularResumoFinanceiroMes(params: {
   rentabilidadeLocais: RentabilidadeLocal[];
 }): ResumoFinanceiroMes {
   const { competenciaMes, pagamentos, rentabilidadeLocais } = params;
+  const hojeKey = toDateKey(new Date());
   const pagsMes = pagamentos.filter(
     (p) => p.competenciaMes === competenciaMes
   );
@@ -332,7 +355,12 @@ export function calcularResumoFinanceiroMes(params: {
   const recebido = pagsMes
     .filter((p) => p.status === "pago")
     .reduce((acc, p) => acc + p.valor, 0);
-  const aReceber = faturamentoBruto - recebido;
+  const aReceber = pagsMes
+    .filter((p) => p.status !== "pago" && p.dataVencimento >= hojeKey)
+    .reduce((acc, p) => acc + p.valor, 0);
+  const emAtraso = pagsMes
+    .filter((p) => p.status !== "pago" && p.dataVencimento < hojeKey)
+    .reduce((acc, p) => acc + p.valor, 0);
 
   const totalTaxasAcademias = rentabilidadeLocais.reduce(
     (acc, r) => acc + r.taxaAcademia,
@@ -343,6 +371,7 @@ export function calcularResumoFinanceiroMes(params: {
     0
   );
 
+  const saldoLiquidoEstimado = recebido - totalCustoDeslocamento;
   const lucroLiquidoEstimado =
     faturamentoBruto - totalTaxasAcademias - totalCustoDeslocamento;
 
@@ -350,8 +379,10 @@ export function calcularResumoFinanceiroMes(params: {
     faturamentoBruto,
     recebido,
     aReceber,
+    emAtraso,
     totalTaxasAcademias,
     totalCustoDeslocamento,
+    saldoLiquidoEstimado,
     lucroLiquidoEstimado,
   };
 }
