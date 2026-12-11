@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -44,7 +44,6 @@ import {
 import {
   buildWhatsappUrl,
   formatCurrency,
-  formatCurrencyCompact,
   formatPlanoLabel,
   getCompetenciaAtual,
   toDateKey,
@@ -88,8 +87,97 @@ function getTextoAVencer(dataVencimento: string, diasRestantes: number): string 
   return `Vence dia ${formatVencimentoCurto(dataVencimento)}`;
 }
 
+function DonutRing3Status({
+  recebido,
+  aVencer,
+  emAtraso,
+}: {
+  recebido: number;
+  aVencer: number;
+  emAtraso: number;
+}) {
+  const total = recebido + aVencer + emAtraso;
+  const pctPago = total > 0 ? Math.round((recebido / total) * 100) : 0;
+
+  const size = 104;
+  const strokeWidth = 7;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  const lenPago = total > 0 ? (recebido / total) * circumference : 0;
+  const lenAVencer = total > 0 ? (aVencer / total) * circumference : 0;
+  const lenAtraso = total > 0 ? (emAtraso / total) * circumference : 0;
+
+  return (
+    <div className="relative flex h-[104px] w-[104px] shrink-0 items-center justify-center">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="#E8F3EE"
+          strokeWidth={strokeWidth}
+        />
+        {lenPago > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="#1C6B51"
+            strokeWidth={strokeWidth}
+            strokeDasharray={`${lenPago} ${circumference}`}
+            strokeDashoffset={0}
+          />
+        )}
+        {lenAVencer > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="#D98A2B"
+            strokeWidth={strokeWidth}
+            strokeDasharray={`${lenAVencer} ${circumference}`}
+            strokeDashoffset={-lenPago}
+          />
+        )}
+        {lenAtraso > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="#DC2626"
+            strokeWidth={strokeWidth}
+            strokeDasharray={`${lenAtraso} ${circumference}`}
+            strokeDashoffset={-(lenPago + lenAVencer)}
+          />
+        )}
+      </svg>
+
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-lg font-extrabold leading-none tabular-nums text-forest">
+          {pctPago}%
+        </span>
+        <span className="mt-0.5 text-[10px] font-semibold text-ink-muted">
+          pago
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function FinanceiroView() {
   const { openAlunoProfile } = useAlunoProfile();
+  const heroCarouselRef = useRef<HTMLDivElement | null>(null);
+  const [heroSlide, setHeroSlide] = useState<0 | 1>(0);
 
   const [competenciaMes, setCompetenciaMes] = useState<string>(() =>
     getCompetenciaAtual()
@@ -222,6 +310,28 @@ export function FinanceiroView() {
     setTimeout(() => setToast(null), 2600);
   }
 
+  function handleHeroScroll() {
+    const el = heroCarouselRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    setHeroSlide(idx >= 1 ? 1 : 0);
+  }
+
+  function scrollHeroTo(idx: 0 | 1) {
+    const el = heroCarouselRef.current;
+    if (!el) return;
+    el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
+    setHeroSlide(idx);
+  }
+
+  const pctRecebidoMes =
+    resumoMes.faturamentoBruto > 0
+      ? Math.min(
+          100,
+          Math.round((resumoMes.recebido / resumoMes.faturamentoBruto) * 100)
+        )
+      : 0;
+
   async function handleGerarCobrancas() {
     const criadas = await gerarCobrancasDoMes(competenciaMes);
     if (criadas.length === 0) {
@@ -344,34 +454,182 @@ export function FinanceiroView() {
         </div>
       ) : subTab === "geral" ? (
         <div className="space-y-4">
-          {/* Card Hero Escuro (#123B2D) */}
-          <div className="rounded-3xl bg-[#123B2D] p-5 text-white shadow-hero space-y-4">
-            <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-mint-soft/90">
-                Recebido em {getMesNomeCapitalizado(competenciaMes)}
-              </span>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums text-white">
-                {formatCurrency(resumoMes.recebido)}
-              </p>
-              <p className="mt-1 text-xs font-medium text-white/75 tabular-nums">
-                Previsto total: {formatCurrency(resumoMes.faturamentoBruto)}
-              </p>
+          {/* 1. CARROSSEL SUPERIOR (2 SLIDES: CARD VERDE 2x2 ALINHADO + CARD CLARO REDONDO) */}
+          <div className="space-y-2.5">
+            <div
+              ref={heroCarouselRef}
+              onScroll={handleHeroScroll}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {/* SLIDE 1 — Card Verde Floresta Completo e Alinhado 2x2 */}
+              <div className="min-w-full snap-center rounded-3xl bg-[#123B2D] p-5 text-white shadow-hero">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-mint-soft/90">
+                    Previsto em {getMesNomeCapitalizado(competenciaMes)}
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-mint-soft">
+                    {pctRecebidoMes}% recebido
+                  </span>
+                </div>
+
+                <p className="mt-1.5 text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                  {formatCurrency(resumoMes.faturamentoBruto)}
+                </p>
+
+                {/* Barra horizontal ultrafina */}
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-[#34D399] transition-all duration-500"
+                    style={{ width: `${pctRecebidoMes}%` }}
+                  />
+                </div>
+
+                {/* Grade simétrica 2x2 */}
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  {/* 1. Pago */}
+                  <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+                      <span className="h-2 w-2 rounded-full bg-[#34D399]" />
+                      Pago
+                    </div>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-white">
+                      {formatCurrency(resumoMes.recebido)}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/60 tabular-nums">
+                      {contadoresFiltro.pagos}{" "}
+                      {contadoresFiltro.pagos === 1
+                        ? "aluno pago"
+                        : "alunos pagos"}
+                    </p>
+                  </div>
+
+                  {/* 2. A vencer */}
+                  <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+                      <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
+                      A vencer
+                    </div>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-[#FDE68A]">
+                      {formatCurrency(resumoMes.aReceber)}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/60 tabular-nums">
+                      {contadoresFiltro.aVencer} a vencer
+                    </p>
+                  </div>
+
+                  {/* 3. Em atraso */}
+                  <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+                      <span className="h-2 w-2 rounded-full bg-[#F87171]" />
+                      Em atraso
+                    </div>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-[#FCA5A5]">
+                      {formatCurrency(resumoMes.emAtraso)}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/60 tabular-nums">
+                      {contadoresFiltro.atraso} em atraso
+                    </p>
+                  </div>
+
+                  {/* 4. Líquido */}
+                  <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+                      <span className="h-2 w-2 rounded-full bg-[#A7F3D0]" />
+                      Líquido
+                    </div>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-mint-soft">
+                      {formatCurrency(
+                        Math.max(0, resumoMes.saldoLiquidoEstimado)
+                      )}
+                    </p>
+                    <p className="mt-0.5 truncate text-[10px] text-white/60 tabular-nums">
+                      -{formatCurrency(resumoMes.totalCustoDeslocamento)} desloc.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* SLIDE 2 — Card Minimalista Claro com Gráfico Redondo */}
+              <div className="min-w-full snap-center rounded-3xl bg-white p-5 border border-slate-200/70 shadow-card flex flex-col justify-center">
+                <div className="flex items-center gap-4">
+                  <DonutRing3Status
+                    recebido={resumoMes.recebido}
+                    aVencer={resumoMes.aReceber}
+                    emAtraso={resumoMes.emAtraso}
+                  />
+
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#1C6B51]" />
+                        Pago
+                      </span>
+                      <span className="font-bold tabular-nums text-forest">
+                        {formatCurrency(resumoMes.recebido)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#D98A2B]" />
+                        A vencer
+                      </span>
+                      <span className="font-bold tabular-nums text-[#D98A2B]">
+                        {formatCurrency(resumoMes.aReceber)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
+                        Em atraso
+                      </span>
+                      <span className="font-bold tabular-nums text-[#DC2626]">
+                        {formatCurrency(resumoMes.emAtraso)}
+                      </span>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-forest">
+                          Líquido pós-rota
+                        </span>
+                        <span className="font-extrabold tabular-nums text-emerald-brand">
+                          {formatCurrency(
+                            Math.max(0, resumoMes.saldoLiquidoEstimado)
+                          )}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-ink-muted tabular-nums">
+                        -{formatCurrency(resumoMes.totalCustoDeslocamento)}{" "}
+                        deslocamento estimado
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* 3 pílulas distintas: A receber | Em atraso | Líquido */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#D98A2B]">
-                A receber: {formatCurrencyCompact(resumoMes.aReceber)}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#DC2626]">
-                Em atraso: {formatCurrencyCompact(resumoMes.emAtraso)}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-[#E8F3EE] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#123B2D]">
-                Líquido:{" "}
-                {formatCurrencyCompact(
-                  Math.max(0, resumoMes.saldoLiquidoEstimado)
-                )}
-              </span>
+            {/* Bolinhas indicadoras clicáveis (• •) */}
+            <div className="flex items-center justify-center gap-2">
+              {([0, 1] as const).map((idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => scrollHeroTo(idx)}
+                  aria-label={
+                    idx === 0
+                      ? "Ver cartão verde alinhado"
+                      : "Ver cartão claro com gráfico circular"
+                  }
+                  className={[
+                    "h-2 rounded-full transition-all duration-300",
+                    heroSlide === idx
+                      ? "w-5 bg-forest"
+                      : "w-2 bg-slate-300 hover:bg-slate-400",
+                  ].join(" ")}
+                />
+              ))}
             </div>
           </div>
 

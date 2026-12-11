@@ -21,9 +21,6 @@ function formatCompactTopValue(valor: number): string {
   return `R$ ${Math.round(valor)}`;
 }
 
-/**
- * Gera caminho SVG de curva suave (Catmull-Rom / Bezier cúbica) passando pelos pontos.
- */
 function buildSmoothPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return "";
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -69,12 +66,12 @@ export function BarChart6Months({
     setActiveSlide(idx);
   }
 
-  // Coordenadas SVG para o Slide 2 (Gráfico de Linha)
+  // Coordenadas SVG para o Slide 2 (Linha Fina e Elegante)
   const svgW = 320;
-  const svgH = 128;
-  const padX = 26;
+  const svgH = 124;
+  const padX = 24;
   const padTop = 34;
-  const padBottom = 14;
+  const padBottom = 12;
   const plotH = svgH - padTop - padBottom;
 
   const linePoints = useMemo(() => {
@@ -88,10 +85,7 @@ export function BarChart6Months({
     });
   }, [data, maxValor, plotH]);
 
-  const smoothLineD = useMemo(
-    () => buildSmoothPath(linePoints),
-    [linePoints]
-  );
+  const smoothLineD = useMemo(() => buildSmoothPath(linePoints), [linePoints]);
 
   const areaFillD = useMemo(() => {
     if (linePoints.length === 0) return "";
@@ -146,94 +140,88 @@ export function BarChart6Months({
         </div>
       </div>
 
-      {/* Carrossel horizontal deslizante entre Barras Grossas e Linha SVG */}
+      {/* Carrossel horizontal deslizante: Barras Finas | Linha Fina SVG */}
       <div
         ref={carouselRef}
         onScroll={handleScroll}
         className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {/* SLIDE 1 — Gráfico em Barras Grossas (w-8 / 32px) */}
-        <div className="min-w-full snap-center space-y-2.5">
-          <div className="grid grid-cols-6 items-end gap-1.5 h-40 pt-2">
+        {/* SLIDE 1 — Barras Finas e Elegantes (w-2.5 / 10px, max 110px, sem borda tracejada) */}
+        <div className="min-w-full snap-center space-y-3">
+          <div className="grid grid-cols-6 items-end gap-2 pt-2">
             {data.map((item) => {
-              const totalPct =
+              const totalPx =
                 item.valorBruto > 0
-                  ? Math.max(16, Math.round((item.valorBruto / maxValor) * 100))
+                  ? Math.max(14, Math.round((item.valorBruto / maxValor) * 110))
                   : 0;
 
               const pagoRatio =
                 item.valorBruto > 0 ? item.valorRecebido / item.valorBruto : 0;
-              const aReceberRatio =
+              const aVencerRatio =
                 item.valorBruto > 0 ? item.valorAReceber / item.valorBruto : 0;
               const atrasoRatio =
                 item.valorBruto > 0 ? item.valorEmAtraso / item.valorBruto : 0;
 
-              const pagoPct = Math.round(totalPct * pagoRatio);
-              const aReceberPct = Math.round(totalPct * aReceberRatio);
-              const atrasoPct = Math.round(totalPct * atrasoRatio);
+              const pagoPx = Math.round(totalPx * pagoRatio);
+              const aVencerPx = Math.round(totalPx * aVencerRatio);
+              const atrasoPx = Math.round(totalPx * atrasoRatio);
 
               return (
                 <button
                   key={item.competenciaMes}
                   type="button"
                   onClick={() => onSelectMonth?.(item.competenciaMes)}
-                  className="group flex h-full flex-col items-center justify-end gap-1.5 focus:outline-none"
+                  className="group flex flex-col items-center justify-end gap-1.5 focus:outline-none"
                 >
+                  {/* Valor discreto acima da barra */}
                   <span
                     className={[
                       "text-[10px] tabular-nums leading-none whitespace-nowrap transition-colors",
                       item.isSelecionado
                         ? "font-bold text-forest"
-                        : "font-medium text-ink-muted group-hover:text-ink-primary",
+                        : "font-medium text-slate-500 group-hover:text-forest",
                     ].join(" ")}
                   >
                     {formatCompactTopValue(item.valorBruto)}
                   </span>
 
-                  <div className="relative flex w-full flex-1 items-end justify-center">
+                  {/* Área fixa de 110px para alinhamento limpo */}
+                  <div className="flex h-[110px] w-full items-end justify-center">
                     {item.valorBruto > 0 ? (
                       <div
-                        style={{ height: `${totalPct}%` }}
-                        className="flex w-8 flex-col justify-end overflow-hidden rounded-t-xl rounded-b-md"
+                        style={{ height: `${totalPx}px` }}
+                        className="flex w-2.5 flex-col justify-end gap-[2px] rounded-full overflow-hidden"
                       >
-                        {atrasoPct > 0 && (
+                        {atrasoPx > 0 && (
                           <div
-                            style={{
-                              flexGrow: Math.max(1, atrasoPct),
-                              minHeight: 6,
-                            }}
-                            className="w-full bg-[#FEF2F2] border border-dashed border-[#DC2626]"
+                            style={{ flexGrow: Math.max(1, atrasoPx), minHeight: 4 }}
+                            className="w-full rounded-full bg-[#FECACA]"
                           />
                         )}
-                        {aReceberPct > 0 && (
+                        {aVencerPx > 0 && (
                           <div
-                            style={{
-                              flexGrow: Math.max(1, aReceberPct),
-                              minHeight: 6,
-                            }}
-                            className="w-full bg-[#FDF3E3] border border-dashed border-[#D98A2B]"
+                            style={{ flexGrow: Math.max(1, aVencerPx), minHeight: 4 }}
+                            className="w-full rounded-full bg-[#FDE68A]"
                           />
                         )}
-                        {pagoPct > 0 && (
+                        {pagoPx > 0 && (
                           <div
-                            style={{
-                              flexGrow: Math.max(1, pagoPct),
-                              minHeight: 8,
-                            }}
+                            style={{ flexGrow: Math.max(1, pagoPx), minHeight: 6 }}
                             className={[
-                              "w-full transition-colors",
+                              "w-full rounded-full transition-colors",
                               item.isSelecionado
-                                ? "bg-emerald-brand"
-                                : "bg-[#A7D7C5] group-hover:bg-emerald-brand/80",
+                                ? "bg-[#1C6B51]"
+                                : "bg-[#1C6B51]/65 group-hover:bg-[#1C6B51]",
                             ].join(" ")}
                           />
                         )}
                       </div>
                     ) : (
-                      <div className="h-1.5 w-8 rounded-full bg-canvas" />
+                      <div className="h-1 w-2.5 rounded-full bg-slate-200" />
                     )}
                   </div>
 
+                  {/* Nome curto do mês */}
                   <span
                     className={[
                       "text-[11px] leading-none transition-colors",
@@ -249,39 +237,39 @@ export function BarChart6Months({
             })}
           </div>
 
-          <div className="flex items-center justify-center gap-3.5 text-[10px] font-semibold text-ink-muted">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm bg-emerald-brand" />
+          <div className="flex items-center justify-center gap-4 text-[10px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#1C6B51]" />
               Pago
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm bg-[#FDF3E3] border border-dashed border-[#D98A2B]" />
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#FDE68A]" />
               A vencer
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm bg-[#FEF2F2] border border-dashed border-[#DC2626]" />
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#FECACA]" />
               Em atraso
             </span>
           </div>
         </div>
 
-        {/* SLIDE 2 — Gráfico de Evolução em Linhas (SVG curvo + degradê Menta + balão escuro) */}
+        {/* SLIDE 2 — Linha Fina e Elegante (strokeWidth 1.75, degradê 0.14->0, 1 ponto r=3/mês) */}
         <div className="min-w-full snap-center space-y-2">
           <div className="w-full">
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
-              className="w-full h-36 overflow-visible"
+              className="w-full h-[134px] overflow-visible"
               role="img"
               aria-label="Gráfico de linha de evolução de faturamento nos últimos 6 meses"
             >
               <defs>
-                <linearGradient id="mintAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1C6B51" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#E8F3EE" stopOpacity="0.02" />
+                <linearGradient id="mintLineAreaSoft" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1C6B51" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#1C6B51" stopOpacity="0" />
                 </linearGradient>
               </defs>
 
-              {/* Linhas horizontais guia muito sutis */}
+              {/* Linhas guia sutis */}
               {[0.25, 0.5, 0.75, 1].map((frac) => {
                 const y = padTop + plotH * frac;
                 return (
@@ -297,22 +285,22 @@ export function BarChart6Months({
                 );
               })}
 
-              {/* Área preenchida em degradê Menta suave */}
-              {areaFillD && <path d={areaFillD} fill="url(#mintAreaGrad)" />}
+              {/* Degradê suave abaixo da curva */}
+              {areaFillD && <path d={areaFillD} fill="url(#mintLineAreaSoft)" />}
 
-              {/* Linha curva suave em Esmeralda (3px) */}
+              {/* Linha curva fina (1.75px) em Esmeralda */}
               {smoothLineD && (
                 <path
                   d={smoothLineD}
                   fill="none"
                   stroke="#1C6B51"
-                  strokeWidth="3"
+                  strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
               )}
 
-              {/* Pontos clicáveis de cada mês */}
+              {/* Exatamente 1 ponto circular pequeno (r=3) por mês */}
               {linePoints.map((pt, idx) => {
                 const isSel = idx === selectedIndex;
                 return (
@@ -321,24 +309,23 @@ export function BarChart6Months({
                     className="cursor-pointer"
                     onClick={() => onSelectMonth?.(pt.item.competenciaMes)}
                   >
-                    {/* Área invisível maior para facilitar toque no celular */}
                     <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r={isSel ? 5.5 : 4}
-                      fill={isSel ? "#123B2D" : "#1C6B51"}
-                      stroke="#FFFFFF"
-                      strokeWidth="2.5"
+                      r={isSel ? 4 : 3}
+                      fill={isSel ? "#FFFFFF" : "#1C6B51"}
+                      stroke="#1C6B51"
+                      strokeWidth={isSel ? 2 : 0}
                     />
                   </g>
                 );
               })}
 
-              {/* Balão escuro (#123B2D) destacando o valor do mês selecionado */}
+              {/* Balão escuro compacto (#123B2D) apenas no mês selecionado */}
               {selectedPoint && (() => {
                 const label = formatCurrency(selectedPoint.item.valorBruto);
-                const pillW = Math.max(76, label.length * 6.4 + 16);
+                const pillW = Math.max(78, label.length * 6.5 + 18);
                 const pillH = 22;
                 const clampedX = Math.max(
                   pillW / 2 + 4,
@@ -361,8 +348,8 @@ export function BarChart6Months({
                       y={pillY + 14.5}
                       textAnchor="middle"
                       fill="#FFFFFF"
-                      fontSize="10"
-                      fontWeight="700"
+                      fontSize="10.5"
+                      fontWeight="600"
                     >
                       {label}
                     </text>
@@ -371,7 +358,7 @@ export function BarChart6Months({
               })()}
             </svg>
 
-            {/* Rótulos dos 6 meses abaixo do gráfico */}
+            {/* Rótulos dos 6 meses */}
             <div className="grid grid-cols-6 gap-1.5 mt-1">
               {data.map((item) => (
                 <button
@@ -401,7 +388,7 @@ export function BarChart6Months({
             type="button"
             onClick={() => scrollToSlide(idx)}
             aria-label={
-              idx === 0 ? "Ver gráfico de barras" : "Ver gráfico de linha"
+              idx === 0 ? "Ver gráfico de barras finas" : "Ver gráfico de linha fina"
             }
             className={[
               "h-2 rounded-full transition-all duration-300",
