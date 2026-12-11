@@ -470,36 +470,42 @@ export function FinanceiroView() {
               onScroll={handleHeroScroll}
               className="flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {/* SLIDE 1 — Card Verde Floresta Compacto e Clicável (h-[172px]) */}
-              <div className="min-w-full h-[172px] snap-center rounded-3xl bg-[#123B2D] p-4 text-white shadow-hero flex flex-col justify-between">
-                {/* Linha superior compacta */}
-                <div className="flex items-start justify-between gap-2">
+              {/* SLIDE 1 — Card Claro com Destaque Suave (h-[172px]) */}
+              <div className="min-w-full h-[172px] rounded-3xl p-4 snap-center relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-white via-[#F7FBF9] to-[#E5F2EC] border border-[#1C6B51]/15 shadow-sm">
+                {/* Marca d'água discreta no canto inferior direito */}
+                <Wallet
+                  className="absolute right-4 bottom-3 w-16 h-16 text-[#1C6B51]/[0.09] stroke-[1.5] pointer-events-none"
+                  aria-hidden="true"
+                />
+
+                {/* Linha superior */}
+                <div className="relative z-10 flex items-start justify-between gap-2">
                   <div>
-                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Previsto em {getMesNomeCapitalizado(competenciaMes)}
                     </span>
-                    <p className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums text-white leading-tight">
+                    <p className="mt-0.5 text-2xl font-extrabold text-[#123B2D] tracking-tight tabular-nums leading-tight">
                       {formatCurrency(resumoMes.faturamentoBruto)}
                     </p>
                   </div>
 
-                  <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-200">
+                  <span className="shrink-0 bg-[#D9EFE4] text-[#1C6B51] text-[11px] font-semibold px-3 py-1 rounded-full tabular-nums">
                     {pctRecebidoMes}% recebido
                   </span>
                 </div>
 
-                {/* Grade limpa 2x2 clicável (sem caixas internas pesadas) */}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2.5 border-t border-white/10">
+                {/* Grade limpa 2x2 clicável (sem caixas internas) */}
+                <div className="relative z-10 grid grid-cols-2 gap-x-6 gap-y-2 mt-2">
                   <button
                     type="button"
                     onClick={() => handleSelectFiltroEScroll("pagos")}
-                    className="text-left active:opacity-75 transition"
+                    className="text-left active:opacity-70 transition"
                   >
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium text-white/75">
-                      <span className="h-2 w-2 rounded-full bg-[#34D399]" />
+                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="w-2 h-2 rounded-full bg-[#1C6B51]" />
                       Pago
                     </span>
-                    <p className="mt-0.5 text-xs font-bold tabular-nums text-white">
+                    <p className="text-sm font-bold text-[#1C6B51] tabular-nums leading-snug">
                       {formatCurrency(resumoMes.recebido)}
                     </p>
                   </button>
@@ -507,13 +513,13 @@ export function FinanceiroView() {
                   <button
                     type="button"
                     onClick={() => handleSelectFiltroEScroll("a_vencer")}
-                    className="text-left active:opacity-75 transition"
+                    className="text-left active:opacity-70 transition"
                   >
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium text-white/75">
-                      <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
+                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
                       A vencer
                     </span>
-                    <p className="mt-0.5 text-xs font-bold tabular-nums text-[#FDE68A]">
+                    <p className="text-sm font-bold text-[#123B2D] tabular-nums leading-snug">
                       {formatCurrency(resumoMes.aReceber)}
                     </p>
                   </button>
@@ -521,13 +527,20 @@ export function FinanceiroView() {
                   <button
                     type="button"
                     onClick={() => handleSelectFiltroEScroll("atraso")}
-                    className="text-left active:opacity-75 transition"
+                    className="text-left active:opacity-70 transition"
                   >
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium text-white/75">
-                      <span className="h-2 w-2 rounded-full bg-[#F87171]" />
+                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="w-2 h-2 rounded-full bg-[#F87171]" />
                       Em atraso
                     </span>
-                    <p className="mt-0.5 text-xs font-bold tabular-nums text-[#FCA5A5]">
+                    <p
+                      className={[
+                        "text-sm font-bold tabular-nums leading-snug",
+                        resumoMes.emAtraso > 0
+                          ? "text-[#DC2626]"
+                          : "text-[#123B2D]",
+                      ].join(" ")}
+                    >
                       {formatCurrency(resumoMes.emAtraso)}
                     </p>
                   </button>
@@ -535,13 +548,13 @@ export function FinanceiroView() {
                   <button
                     type="button"
                     onClick={() => handleSelectFiltroEScroll("todos")}
-                    className="text-left active:opacity-75 transition"
+                    className="text-left active:opacity-70 transition"
                   >
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium text-white/75">
-                      <span className="h-2 w-2 rounded-full bg-[#A7F3D0]" />
+                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="w-2 h-2 rounded-full bg-[#34D399]" />
                       Líquido
                     </span>
-                    <p className="mt-0.5 text-xs font-bold tabular-nums text-[#D1FAE5]">
+                    <p className="text-sm font-bold text-[#1C6B51] tabular-nums leading-snug">
                       {formatCurrency(
                         Math.max(0, resumoMes.saldoLiquidoEstimado)
                       )}
