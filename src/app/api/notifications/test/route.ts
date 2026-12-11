@@ -8,6 +8,9 @@ import {
   StoredPushSubscription,
 } from "@/lib/webPushServer";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request) {
   try {
     const vapidCheck = ensureVapidConfigured();

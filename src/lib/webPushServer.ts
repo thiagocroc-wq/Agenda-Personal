@@ -1,5 +1,8 @@
-import webpush from "web-push";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+const webpushModule = require("web-push");
+const webpush = webpushModule?.default ?? webpushModule;
 
 export interface PushPayload {
   title: string;

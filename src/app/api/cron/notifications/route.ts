@@ -8,6 +8,7 @@ import {
 } from "@/lib/webPushServer";
 import { PreferenciasNotificacoes } from "@/types";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DEFAULT_PREFS: PreferenciasNotificacoes = {
