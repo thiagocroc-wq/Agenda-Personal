@@ -54,6 +54,36 @@ export function calcularDiasAtraso(dataVencimento: string): number {
   );
 }
 
+export function calcularDiasRestantes(dataVencimento: string): number {
+  const hojeKey = toDateKey(new Date());
+  const [y1, m1, d1] = dataVencimento.split("-").map(Number);
+  const [y2, m2, d2] = hojeKey.split("-").map(Number);
+  const dtVenc = new Date(y1, m1 - 1, d1);
+  const dtHoje = new Date(y2, m2 - 1, d2);
+  return Math.round(
+    (dtVenc.getTime() - dtHoje.getTime()) / (1000 * 60 * 60 * 24)
+  );
+}
+
+export function formatFormaPagamentoLabel(forma?: string): string {
+  switch (forma) {
+    case "pix":
+      return "Pix";
+    case "cartao_credito":
+      return "Crédito";
+    case "cartao_debito":
+      return "Débito";
+    case "cartao":
+      return "Cartão";
+    case "dinheiro":
+      return "Dinheiro";
+    case "transferencia":
+      return "Transferência";
+    default:
+      return "Pix";
+  }
+}
+
 export function calcularValorHoraAluno(aluno: Aluno): number {
   if (aluno.tipoPlano === "hora_avulsa") return aluno.valorPlano;
   if (aluno.tipoPlano === "pacote") {

@@ -123,7 +123,7 @@ create table if not exists public.pagamentos (
   status text not null default 'pendente'
     check (status in ('pago', 'pendente', 'atrasado')),
   forma_pagamento text
-    check (forma_pagamento in ('pix', 'cartao', 'dinheiro', 'transferencia')),
+    check (forma_pagamento in ('pix', 'cartao', 'cartao_credito', 'cartao_debito', 'dinheiro', 'transferencia')),
   ultimo_envio_cobranca timestamptz,
   created_at timestamptz not null default now()
 );

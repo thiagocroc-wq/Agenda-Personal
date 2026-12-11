@@ -89,6 +89,8 @@ const STATUS_BADGE: Record<StatusAula, { label: string; variant: BadgeVariant }>
 const FORMA_PAGAMENTO_LABEL: Record<FormaPagamento, string> = {
   pix: "Pix",
   cartao: "Cartão",
+  cartao_credito: "Cartão de Crédito",
+  cartao_debito: "Cartão de Débito",
   dinheiro: "Dinheiro",
   transferencia: "Transferência",
 };

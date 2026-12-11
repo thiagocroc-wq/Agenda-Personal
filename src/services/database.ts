@@ -1599,7 +1599,7 @@ export async function registrarPagamento(
   const hojeKey = toDateKey(new Date());
   const userId = await getActiveUserId();
   if (userId && supabase) {
-    const { data } = await supabase
+    let { data, error } = await supabase
       .from("pagamentos")
       .update({
         status: "pago",
@@ -1609,6 +1609,30 @@ export async function registrarPagamento(
       .eq("id", pagamentoId)
       .select()
       .single();
+
+    // Fallback automático caso o banco antigo ainda tenha CHECK restrito a 'cartao'
+    if (
+      error &&
+      (formaPagamento === "cartao_credito" ||
+        formaPagamento === "cartao_debito")
+    ) {
+      const retry = await supabase
+        .from("pagamentos")
+        .update({
+          status: "pago",
+          forma_pagamento: "cartao",
+          data_pagamento: hojeKey,
+        })
+        .eq("id", pagamentoId)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      throw new Error(`Erro ao confirmar recebimento: ${error.message}`);
+    }
     notifyDbUpdated();
     return data ? mapPagamentoFromRow(data) : null;
   }

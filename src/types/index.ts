@@ -51,7 +51,13 @@ export interface Aula {
 }
 
 export type StatusPagamento = "pago" | "pendente" | "atrasado";
-export type FormaPagamento = "pix" | "cartao" | "dinheiro" | "transferencia";
+export type FormaPagamento =
+  | "pix"
+  | "cartao"
+  | "cartao_credito"
+  | "cartao_debito"
+  | "dinheiro"
+  | "transferencia";
 
 export interface Pagamento {
   id: string;
