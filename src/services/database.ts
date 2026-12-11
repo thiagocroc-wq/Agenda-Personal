@@ -1737,31 +1737,64 @@ export async function getConfiguracoes(): Promise<ConfiguracoesPersonal> {
       user.id,
       "configuracoes"
     );
-    if (cached) return cached;
+    if (cached) {
+      return {
+        ...cached,
+        preferenciasNotificacoes: normalizePreferenciasNotificacoes(
+          cached.preferenciasNotificacoes
+        ),
+      };
+    }
     return buildEmptyCloudConfig(user.nomeMetadata || "Personal");
   }
-  return { ...readLocalState().configuracoes };
+  const localCfg = readLocalState().configuracoes;
+  return {
+    ...localCfg,
+    preferenciasNotificacoes: normalizePreferenciasNotificacoes(
+      localCfg.preferenciasNotificacoes
+    ),
+  };
 }
 
 export async function saveConfiguracoes(
   config: ConfiguracoesPersonal
 ): Promise<ConfiguracoesPersonal> {
+  const normalized: ConfiguracoesPersonal = {
+    ...config,
+    preferenciasNotificacoes: normalizePreferenciasNotificacoes(
+      config.preferenciasNotificacoes
+    ),
+  };
+
   if (isSupabaseConfigured && supabase) {
     const userId = await getActiveUserId();
     if (!userId) throw new Error("Faça login para salvar configurações.");
     const { error } = await supabase
       .from("perfis_personal")
-      .upsert(mapConfigToRow(config, userId));
+      .upsert(mapConfigToRow(normalized, userId), { onConflict: "user_id" });
     if (error) {
       throw new Error(`Erro ao salvar perfil no Supabase: ${error.message}`);
     }
-    writeUserCacheSlice(userId, "configuracoes", config);
+    writeUserCacheSlice(userId, "configuracoes", normalized);
     notifyDbUpdated();
-    return config;
+    return normalized;
   }
   const state = readLocalState();
-  writeLocalState({ ...state, configuracoes: config });
-  return config;
+  writeLocalState({ ...state, configuracoes: normalized });
+  return normalized;
+}
+
+export async function savePreferenciasNotificacoes(
+  prefs: PreferenciasNotificacoes
+): Promise<PreferenciasNotificacoes> {
+  const normalizedPrefs = normalizePreferenciasNotificacoes(prefs);
+  const current = await getConfiguracoes();
+  const updated: ConfiguracoesPersonal = {
+    ...current,
+    preferenciasNotificacoes: normalizedPrefs,
+  };
+  await saveConfiguracoes(updated);
+  return normalizedPrefs;
 }
 
 export async function resetDatabase(): Promise<RotaFitDatabaseState> {

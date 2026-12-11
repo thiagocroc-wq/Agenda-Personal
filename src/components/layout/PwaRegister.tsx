@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { verificarEDispararNotificacoesLocaisDoDia } from "@/services/pushService";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -29,9 +30,14 @@ export function PwaRegister() {
     if (typeof window === "undefined") return;
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Silencioso em ambientes sem suporte a SW
-      });
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then(() => {
+          void verificarEDispararNotificacoesLocaisDoDia();
+        })
+        .catch(() => {
+          // Silencioso em ambientes sem suporte a SW
+        });
     }
 
     const handleBeforeInstall = (e: Event) => {

@@ -44,10 +44,12 @@ import {
   normalizePreferenciasNotificacoes,
   resetDatabase,
   saveConfiguracoes,
+  savePreferenciasNotificacoes,
 } from "@/services/database";
 import {
   getExistingPushSubscription,
   getNotificationPermission,
+  isIosOutsideStandalone,
   sendTestPushNotification,
   subscribeToPushNotifications,
   unsubscribeFromPushNotifications,
@@ -266,16 +268,28 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   }
 
   async function updatePrefsNotif(
-    updater: (prev: PreferenciasNotificacoes) => PreferenciasNotificacoes
+    updater: (prev: PreferenciasNotificacoes) => PreferenciasNotificacoes,
+    showSavedBanner = true
   ) {
+    setPushError(null);
     const next = updater(prefsNotif);
     setPrefsNotif(next);
     try {
-      await saveConfiguracoes(
-        buildPayload({ preferenciasNotificacoes: next })
+      await savePreferenciasNotificacoes(next);
+      if (showSavedBanner) {
+        setPushFeedback("Configuração salva");
+        setTimeout(() => {
+          setPushFeedback((curr) =>
+            curr === "Configuração salva" ? null : curr
+          );
+        }, 2200);
+      }
+    } catch (err) {
+      setPushError(
+        err instanceof Error
+          ? err.message
+          : "Erro ao salvar preferências de notificação no Supabase."
       );
-    } catch {
-      // Usuário pode salvar novamente pelo botão principal se houver erro momentâneo
     }
   }
 
@@ -291,10 +305,13 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           return;
         }
         setPushActiveOnDevice(false);
-        await updatePrefsNotif((prev) => ({
-          ...prev,
-          ativadasNoAparelho: false,
-        }));
+        await updatePrefsNotif(
+          (prev) => ({
+            ...prev,
+            ativadasNoAparelho: false,
+          }),
+          false
+        );
         setPushFeedback("Notificações desativadas neste aparelho.");
       } else {
         const res = await subscribeToPushNotifications();
@@ -303,10 +320,13 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           return;
         }
         setPushActiveOnDevice(true);
-        await updatePrefsNotif((prev) => ({
-          ...prev,
-          ativadasNoAparelho: true,
-        }));
+        await updatePrefsNotif(
+          (prev) => ({
+            ...prev,
+            ativadasNoAparelho: true,
+          }),
+          false
+        );
         setPushFeedback("Notificações ativadas com sucesso neste celular!");
       }
     } finally {
@@ -1051,6 +1071,13 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           </div>
 
           <div className="rounded-2xl bg-surface border border-mint-border/70 p-4 shadow-card space-y-3.5">
+            {isIosOutsideStandalone() && !pushError && (
+              <div className="rounded-xl bg-sand-warm border border-sand-border px-3 py-2 text-xs font-medium text-amber-dark leading-relaxed">
+                No iPhone, adicione o app à Tela de Início e abra pelo ícone
+                para ativar notificações.
+              </div>
+            )}
+
             {pushError && (
               <div className="rounded-xl bg-sand-warm border border-sand-border px-3 py-2 text-xs font-medium text-amber-dark leading-relaxed">
                 {pushError}

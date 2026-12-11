@@ -100,7 +100,10 @@ export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
   if (cronSecret) {
     const authHeader = request.headers.get("authorization") || "";
-    if (authHeader !== `Bearer ${cronSecret}`) {
+    const urlSecret = new URL(request.url).searchParams.get("secret") || "";
+    const isAuthorized =
+      authHeader === `Bearer ${cronSecret}` || urlSecret === cronSecret;
+    if (!isAuthorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }

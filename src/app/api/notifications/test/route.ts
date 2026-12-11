@@ -60,6 +60,7 @@ export async function POST(request: Request) {
 
     let sent = 0;
     const expiredEndpoints: string[] = [];
+    const errors: string[] = [];
 
     for (const sub of targets) {
       const res = await sendWebPush(sub, {
@@ -71,8 +72,9 @@ export async function POST(request: Request) {
 
       if (res.ok) {
         sent += 1;
-      } else if (res.expired) {
-        expiredEndpoints.push(sub.endpoint);
+      } else {
+        if (res.expired) expiredEndpoints.push(sub.endpoint);
+        if (res.error) errors.push(res.error);
       }
     }
 
@@ -84,13 +86,10 @@ export async function POST(request: Request) {
     }
 
     if (sent === 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Não foi possível entregar a notificação. Reative as notificações neste aparelho.",
-        },
-        { status: 500 }
-      );
+      const motivo =
+        errors[0] ||
+        "Não foi possível entregar a notificação. Reative as notificações neste aparelho.";
+      return NextResponse.json({ error: motivo }, { status: 500 });
     }
 
     return NextResponse.json({ ok: true, sent });

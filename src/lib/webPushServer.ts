@@ -73,12 +73,28 @@ export async function sendWebPush(
       typeof err === "object" && err !== null && "statusCode" in err
         ? Number((err as { statusCode?: number }).statusCode)
         : 0;
+    const errBody =
+      typeof err === "object" && err !== null && "body" in err
+        ? String((err as { body?: unknown }).body || "").trim()
+        : "";
     if (statusCode === 404 || statusCode === 410) {
-      return { ok: false, expired: true, error: "Assinatura expirada." };
+      return {
+        ok: false,
+        expired: true,
+        error: `Assinatura expirada (HTTP ${statusCode}). Desative e ative as notificações novamente.`,
+      };
     }
+    const baseMsg = err instanceof Error ? err.message : "Erro ao enviar push.";
+    const detail = [
+      statusCode ? `HTTP ${statusCode}` : "",
+      baseMsg,
+      errBody && !baseMsg.includes(errBody) ? errBody : "",
+    ]
+      .filter(Boolean)
+      .join(" — ");
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Erro ao enviar push.",
+      error: detail || "Erro desconhecido ao enviar notificação Push.",
     };
   }
 }
@@ -116,9 +132,13 @@ export function createUserSupabaseClient(
 
 export function createAdminSupabaseClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
-  if (!url || !serviceKey) return null;
-  return createClient(url, serviceKey, {
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    "";
+  if (!url || !key) return null;
+  return createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,

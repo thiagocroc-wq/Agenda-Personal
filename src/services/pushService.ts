@@ -1,9 +1,27 @@
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  getAlunos,
+  getConfiguracoes,
+  getPagamentos,
+  normalizePreferenciasNotificacoes,
+} from "@/services/database";
+import { formatCurrency, toDateKey } from "@/lib/format";
 
 export interface SerializedPushSubscription {
   endpoint: string;
   p256dh: string;
   auth: string;
+}
+
+export function isIosOutsideStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/i.test(ua);
+  if (!isIos) return false;
+  const isStandalone =
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  return !isStandalone;
 }
 
 export function isPushSupported(): boolean {
@@ -49,10 +67,11 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     "Content-Type": "application/json",
   };
   if (isSupabaseConfigured && supabase) {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
     }
   }
   return headers;
@@ -73,11 +92,19 @@ export async function subscribeToPushNotifications(): Promise<{
   ok: boolean;
   error?: string;
 }> {
+  if (isIosOutsideStandalone()) {
+    return {
+      ok: false,
+      error:
+        "No iPhone, adicione o app à Tela de Início e abra pelo ícone para ativar notificações",
+    };
+  }
+
   if (!isPushSupported()) {
     return {
       ok: false,
       error:
-        "Seu navegador não suporta notificações Push. No iPhone, instale o app na Tela de Início (Compartilhar → Adicionar à Tela de Início).",
+        "Seu navegador não suporta notificações Push. Tente abrir pelo Chrome (Android) ou pela Tela de Início (iPhone).",
     };
   }
 
@@ -86,7 +113,7 @@ export async function subscribeToPushNotifications(): Promise<{
     return {
       ok: false,
       error:
-        "Chave pública VAPID não configurada no servidor (NEXT_PUBLIC_VAPID_PUBLIC_KEY).",
+        "Chave pública VAPID não configurada (NEXT_PUBLIC_VAPID_PUBLIC_KEY).",
     };
   }
 
@@ -135,7 +162,7 @@ export async function subscribeToPushNotifications(): Promise<{
         ok: false,
         error:
           data?.error ||
-          "Não foi possível salvar a assinatura de notificação no servidor.",
+          `Erro HTTP ${res.status} ao salvar a assinatura de notificação no servidor.`,
       };
     }
 
@@ -186,6 +213,14 @@ export async function sendTestPushNotification(): Promise<{
   sent?: number;
 }> {
   try {
+    if (isIosOutsideStandalone()) {
+      return {
+        ok: false,
+        error:
+          "No iPhone, adicione o app à Tela de Início e abra pelo ícone para ativar notificações",
+      };
+    }
+
     const existing = await getExistingPushSubscription();
     const serialized = existing ? serializeSubscription(existing) : null;
 
@@ -204,7 +239,7 @@ export async function sendTestPushNotification(): Promise<{
         ok: false,
         error:
           data?.error ||
-          "Não foi possível enviar a notificação de teste agora.",
+          `Erro HTTP ${res.status} ao enviar a notificação de teste.`,
       };
     }
 
@@ -217,5 +252,103 @@ export async function sendTestPushNotification(): Promise<{
           ? err.message
           : "Erro de conexão ao disparar notificação de teste.",
     };
+  }
+}
+
+/**
+ * Fallback inteligente em primeiro plano:
+ * Ao abrir o app com notificações ativas, se já passou do horário configurado hoje
+ * para Recebimentos do dia ou Atraso de pagamento (e ainda não disparou hoje),
+ * exibe a notificação nativa imediatamente via Service Worker.
+ */
+export async function verificarEDispararNotificacoesLocaisDoDia(): Promise<void> {
+  if (typeof window === "undefined" || !isPushSupported()) return;
+  if (Notification.permission !== "granted") return;
+
+  try {
+    const [config, existingSub] = await Promise.all([
+      getConfiguracoes(),
+      getExistingPushSubscription(),
+    ]);
+    const prefs = normalizePreferenciasNotificacoes(
+      config.preferenciasNotificacoes
+    );
+
+    if (!prefs.ativadasNoAparelho && !existingSub) return;
+
+    await navigator.serviceWorker.register("/sw.js");
+    const registration = await navigator.serviceWorker.ready;
+
+    const agora = new Date();
+    const hojeKey = toDateKey(agora);
+    const horaAtualHHMM = `${String(agora.getHours()).padStart(2, "0")}:${String(
+      agora.getMinutes()
+    ).padStart(2, "0")}`;
+
+    const keyReceb = `eupersonal_notif_fired_${hojeKey}_recebimentos`;
+    const keyAtraso = `eupersonal_notif_fired_${hojeKey}_atraso`;
+
+    const precisaChecarReceb =
+      prefs.recebimentosDoDia.ativo &&
+      horaAtualHHMM >= (prefs.recebimentosDoDia.horario || "06:00") &&
+      !window.localStorage.getItem(keyReceb);
+
+    const precisaChecarAtraso =
+      prefs.atrasoPagamento.ativo &&
+      horaAtualHHMM >= (prefs.atrasoPagamento.horario || "08:00") &&
+      !window.localStorage.getItem(keyAtraso);
+
+    if (!precisaChecarReceb && !precisaChecarAtraso) return;
+
+    const [pagamentos, alunos] = await Promise.all([
+      getPagamentos(),
+      getAlunos(),
+    ]);
+    const alunosMap = new Map(alunos.map((a) => [a.id, a]));
+    const abertos = pagamentos.filter((p) => p.status !== "pago");
+
+    if (precisaChecarReceb) {
+      window.localStorage.setItem(keyReceb, "1");
+      const deHoje = abertos.filter((p) => p.dataVencimento === hojeKey);
+      if (deHoje.length > 0) {
+        const total = deHoje.reduce((acc, p) => acc + p.valor, 0);
+        const nomes = deHoje
+          .map((p) => alunosMap.get(p.alunoId)?.nome.split(" ")[0] ?? "Aluno")
+          .slice(0, 4)
+          .join(", ");
+        await registration.showNotification(
+          `Recebimentos de hoje • ${formatCurrency(total)}`,
+          {
+            body: `${deHoje.length} ${deHoje.length === 1 ? "aluno" : "alunos"} com vencimento hoje: ${nomes}. Toque para ver no Financeiro.`,
+            icon: "/icon-192x192.png",
+            badge: "/icon-192x192.png",
+            tag: `local-recebimentos-${hojeKey}`,
+            data: { url: "/?tab=financeiro" },
+          }
+        );
+      }
+    }
+
+    if (precisaChecarAtraso) {
+      window.localStorage.setItem(keyAtraso, "1");
+      const atrasados = abertos.filter((p) => p.dataVencimento < hojeKey);
+      if (atrasados.length > 0) {
+        const primeiro = atrasados[0];
+        const nome = alunosMap.get(primeiro.alunoId)?.nome ?? "Aluno";
+        const extra =
+          atrasados.length > 1
+            ? ` (+${atrasados.length - 1} outro${atrasados.length > 2 ? "s" : ""})`
+            : "";
+        await registration.showNotification("Pagamento em atraso", {
+          body: `O pagamento de ${nome} (${formatCurrency(primeiro.valor)}) venceu e segue em aberto${extra}.`,
+          icon: "/icon-192x192.png",
+          badge: "/icon-192x192.png",
+          tag: `local-atraso-${hojeKey}`,
+          data: { url: "/?tab=financeiro" },
+        });
+      }
+    }
+  } catch {
+    // Falha silenciosa no disparo em primeiro plano para não impactar abertura do app
   }
 }
