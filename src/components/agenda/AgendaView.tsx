@@ -19,6 +19,7 @@ import {
   AlertTriangle,
   X,
   MessageCircle,
+  Bell,
 } from "lucide-react";
 import {
   Aluno,
@@ -59,6 +60,7 @@ import {
 } from "@/lib/format";
 import { Card, Button, Modal } from "@/components/ui";
 import { MeuPersonalDrawer } from "@/components/layout/MeuPersonalDrawer";
+import { useInAppNotifications } from "@/components/InAppNotificationBanner";
 import { DaySelector } from "./DaySelector";
 import { LessonCard } from "./LessonCard";
 import { BlockCard } from "./BlockCard";
@@ -130,6 +132,7 @@ type TimelineItem =
   | { kind: "rotina"; startMs: number; bloco: BlocoRotina };
 
 export function AgendaView() {
+  const { unreadCount, openDrawer: openAvisosDrawer } = useInAppNotifications();
   const [weekReference, setWeekReference] = useState<Date>(() => new Date());
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
     const today = new Date();
@@ -630,41 +633,57 @@ export function AgendaView() {
 
   return (
     <div className="px-5 pt-6 space-y-5">
-      {/* Topo em duas pontas: Perfil clicável (esquerda) + Horários livres (direita) */}
-      <header className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="Abrir Eu! Personal e Rotina"
-          className="group flex items-center gap-3 min-w-0 text-left rounded-2xl -m-1 p-1 transition-colors hover:bg-surface/60"
-        >
-          {config?.fotoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={config.fotoUrl}
-              alt={config.nomePersonal}
-              className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-emerald-brand/45 shadow-sm"
-            />
-          ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-forest text-sm font-bold text-mint-soft ring-2 ring-emerald-brand/40 shadow-sm">
-              {getInitials(config?.nomePersonal ?? "TP")}
-            </span>
-          )}
+      {/* Topo em duas pontas: Perfil + Sino (esquerda) + Horários livres (direita) */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Abrir Eu! Personal e Rotina"
+            className="group flex items-center gap-3 min-w-0 text-left rounded-2xl -m-1 p-1 transition-colors hover:bg-surface/60"
+          >
+            {config?.fotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={config.fotoUrl}
+                alt={config.nomePersonal}
+                className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-emerald-brand/45 shadow-sm"
+              />
+            ) : (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-forest text-sm font-bold text-mint-soft ring-2 ring-emerald-brand/40 shadow-sm">
+                {getInitials(config?.nomePersonal ?? "TP")}
+              </span>
+            )}
 
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-tight text-ink-primary group-hover:text-emerald-brand transition-colors leading-tight">
-              Olá, {config?.nomePersonal.split(" ")[0] ?? "Personal"}
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-ink-secondary">
-              Meu perfil e rotina
-            </p>
-          </div>
-        </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold tracking-tight text-ink-primary group-hover:text-emerald-brand transition-colors leading-tight">
+                Olá, {config?.nomePersonal.split(" ")[0] ?? "Personal"}
+              </h1>
+              <p className="mt-0.5 text-xs font-medium text-ink-secondary">
+                Meu perfil e rotina
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={openAvisosDrawer}
+            aria-label="Abrir Avisos de Hoje"
+            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-ink-secondary shadow-card hover:text-forest transition-colors"
+          >
+            <Bell className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-brand px-1 text-[10px] font-bold tabular-nums text-white shadow-sm">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={() => setHorariosLivresOpen(true)}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-mint-soft border border-mint-border px-3.5 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors shadow-sm"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-mint-soft border border-mint-border px-3 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors shadow-sm"
         >
           <Clock className="h-3.5 w-3.5" />
           Horários livres

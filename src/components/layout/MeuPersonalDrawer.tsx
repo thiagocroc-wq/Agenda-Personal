@@ -65,6 +65,7 @@ import {
   parseCurrencyInput,
 } from "@/lib/format";
 import { Button, Card, CurrencyInput, Modal } from "@/components/ui";
+import { useInAppNotifications } from "@/components/InAppNotificationBanner";
 import {
   clearDeferredInstallPrompt,
   getDeferredInstallPrompt,
@@ -133,6 +134,7 @@ function getCategoriaIcon(categoria: CategoriaRotina) {
 
 export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const router = useRouter();
+  const { triggerTestBanner } = useInAppNotifications();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [nomePersonal, setNomePersonal] = useState("");
@@ -338,14 +340,27 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
     setPushError(null);
     setPushFeedback(null);
     setPushTestBusy(true);
+    // Dispara imediatamente o banner flutuante estilo celular descendo do topo
+    triggerTestBanner();
     try {
-      const res = await sendTestPushNotification();
-      if (!res.ok) {
-        setPushError(res.error || "Erro ao enviar notificação de teste.");
-        return;
+      if (pushActiveOnDevice) {
+        const res = await sendTestPushNotification();
+        if (!res.ok) {
+          setPushError(
+            res.error ||
+              "Banner no app exibido, mas o Web Push nativo retornou erro."
+          );
+          return;
+        }
+        setPushFeedback(
+          "Notificação de teste exibida no topo e enviada via Push!"
+        );
+      } else {
+        setPushFeedback(
+          "Notificação de teste exibida no topo da tela! Ative o Push acima para receber também com o app fechado."
+        );
       }
-      setPushFeedback("Notificação de teste enviada! Confira a barra do celular.");
-      setTimeout(() => setPushFeedback(null), 4000);
+      setTimeout(() => setPushFeedback(null), 4500);
     } finally {
       setPushTestBusy(false);
     }
