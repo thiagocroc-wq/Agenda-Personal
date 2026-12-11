@@ -1,9 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-const webpushModule = require("web-push");
-const webpush = webpushModule?.default ?? webpushModule;
-
 export interface PushPayload {
   title: string;
   body: string;
@@ -19,7 +15,12 @@ export interface StoredPushSubscription {
   auth: string;
 }
 
-let vapidInitialized = false;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function loadWebPush(): any {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+  const mod = require("web-push");
+  return mod?.default ?? mod;
+}
 
 export function ensureVapidConfigured(): { ok: boolean; error?: string } {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
@@ -35,12 +36,19 @@ export function ensureVapidConfigured(): { ok: boolean; error?: string } {
     };
   }
 
-  if (!vapidInitialized) {
+  try {
+    const webpush = loadWebPush();
     webpush.setVapidDetails(subject, publicKey, privateKey);
-    vapidInitialized = true;
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? `Erro ao configurar VAPID: ${err.message}`
+          : "Erro ao configurar chaves VAPID.",
+    };
   }
-
-  return { ok: true };
 }
 
 export async function sendWebPush(
@@ -53,6 +61,7 @@ export async function sendWebPush(
   }
 
   try {
+    const webpush = loadWebPush();
     await webpush.sendNotification(
       {
         endpoint: sub.endpoint,
