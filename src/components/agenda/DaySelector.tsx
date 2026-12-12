@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatWeekdayShort, toDateKey } from "@/lib/format";
+import { dateKeyToDate, formatWeekdayShort, getWeekDays, toDateKey } from "@/lib/format";
 
 interface DaySelectorProps {
   days: Date[];
@@ -41,8 +41,11 @@ export function DaySelector({
   const todayKey = toDateKey(new Date());
   const isTodaySelected = selectedDateKey === todayKey;
   const selectedDayRef = useRef<HTMLButtonElement | null>(null);
-  const isCurrentWeek = days.some((day) => toDateKey(day) === todayKey);
-  const weekRange = formatIntervaloSemana(days);
+  const dayStripRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedWeek = getWeekDays(dateKeyToDate(selectedDateKey));
+  const isCurrentWeek = selectedWeek.some((day) => toDateKey(day) === todayKey);
+  const weekRange = formatIntervaloSemana(selectedWeek);
 
   useEffect(() => {
     selectedDayRef.current?.scrollIntoView({
@@ -51,6 +54,28 @@ export function DaySelector({
       inline: "center",
     });
   }, [selectedDateKey, days]);
+
+  useEffect(() => () => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+  }, []);
+
+  function handleDayStripScroll() {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const strip = dayStripRef.current;
+      if (!strip) return;
+      const stripBounds = strip.getBoundingClientRect();
+      const centerX = stripBounds.left + stripBounds.width / 2;
+      const nearest = Array.from(strip.querySelectorAll<HTMLButtonElement>("[data-day-key]"))
+        .map((button) => ({
+          button,
+          distance: Math.abs(button.getBoundingClientRect().left + button.offsetWidth / 2 - centerX),
+        }))
+        .sort((a, b) => a.distance - b.distance)[0]?.button;
+      const key = nearest?.dataset.dayKey;
+      if (key && key !== selectedDateKey) onSelect(key);
+    }, 140);
+  }
 
   return (
     <div className="space-y-2.5">
@@ -89,6 +114,8 @@ export function DaySelector({
       </div>
 
       <div
+        ref={dayStripRef}
+        onScroll={handleDayStripScroll}
         className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-1 pb-1"
         role="group"
         aria-label="Dias da semana"
@@ -104,6 +131,7 @@ export function DaySelector({
           return (
             <button
               key={key}
+              data-day-key={key}
               ref={isSelected ? selectedDayRef : undefined}
               type="button"
               onClick={() => onSelect(key)}

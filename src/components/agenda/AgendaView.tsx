@@ -134,7 +134,6 @@ type TimelineItem =
 
 export function AgendaView() {
   const { unreadCount, openDrawer: openAvisosDrawer } = useInAppNotifications();
-  const [weekReference, setWeekReference] = useState<Date>(() => new Date());
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
     const today = new Date();
     return toDateKey(today);
@@ -190,8 +189,13 @@ export function AgendaView() {
   const [ignoredCheckinIds, setIgnoredCheckinIds] = useState<string[]>([]);
 
   const weekDays = useMemo(
-    () => getWeekDays(weekReference),
-    [weekReference]
+    () => {
+      const centerDay = dateKeyToDate(selectedDateKey);
+      return Array.from({ length: 7 }, (_, index) =>
+        addDays(centerDay, index - 3)
+      );
+    },
+    [selectedDateKey]
   );
 
   const loadData = useCallback(async () => {
@@ -431,23 +435,19 @@ export function AgendaView() {
   }, [aulasAtivasDoDia, trechoByParaAulaId, config, selectedDateObj]);
 
   function handlePrevWeek() {
-    const prev = addDays(weekReference, -7);
-    setWeekReference(prev);
-    const prevDays = getWeekDays(prev);
-    setSelectedDateKey(toDateKey(prevDays[0]));
+    setSelectedDateKey(
+      toDateKey(addDays(dateKeyToDate(selectedDateKey), -7))
+    );
   }
 
   function handleNextWeek() {
-    const next = addDays(weekReference, 7);
-    setWeekReference(next);
-    const nextDays = getWeekDays(next);
-    setSelectedDateKey(toDateKey(nextDays[0]));
+    setSelectedDateKey(
+      toDateKey(addDays(dateKeyToDate(selectedDateKey), 7))
+    );
   }
 
   function handleGoToday() {
-    const today = new Date();
-    setWeekReference(today);
-    setSelectedDateKey(toDateKey(today));
+    setSelectedDateKey(toDateKey(new Date()));
   }
 
   function showRadarFeedback(msg: string) {
@@ -986,7 +986,7 @@ export function AgendaView() {
             selectedDateKey={selectedDateKey}
             lessonCountByDay={lessonCountByDay}
             sundayActive={getJornadaDoDia(config, "dom").ativo}
-            onSelect={setSelectedDateKey}
+            onSelect={(key) => setSelectedDateKey(key)}
             onPrevWeek={handlePrevWeek}
             onNextWeek={handleNextWeek}
             onGoToday={handleGoToday}
