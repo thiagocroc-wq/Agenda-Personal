@@ -38,6 +38,7 @@ interface SugestoesReposicaoModalProps {
   aluno: Aluno | null;
   localId?: string;
   duracaoMinutos?: number;
+  dataHoraOriginal?: string;
   onReposicaoConfirmada?: (mensagem: string) => void;
 }
 
@@ -47,6 +48,7 @@ export function SugestoesReposicaoModal({
   aluno,
   localId,
   duracaoMinutos = 60,
+  dataHoraOriginal,
   onReposicaoConfirmada,
 }: SugestoesReposicaoModalProps) {
   const [aulas, setAulas] = useState<Aula[]>([]);
@@ -186,6 +188,8 @@ export function SugestoesReposicaoModal({
         duracaoMinutos: slot.duracaoMinutos,
         status: "agendada",
         observacoes: "Aula de reposição agendada",
+        reagendada: Boolean(dataHoraOriginal),
+        dataHoraOriginal,
       };
       await confirmarEncaixeReposicao(novaAula);
       onReposicaoConfirmada?.(
@@ -212,6 +216,8 @@ export function SugestoesReposicaoModal({
         duracaoMinutos: slot.duracaoMinutos,
         status: "agendada",
         observacoes: "Aula de reposição agendada",
+        reagendada: Boolean(dataHoraOriginal && idx === 0),
+        dataHoraOriginal: idx === 0 ? dataHoraOriginal : undefined,
       }));
       await confirmarEncaixesReposicao(novasAulas, creditosParaUsar);
       onReposicaoConfirmada?.(

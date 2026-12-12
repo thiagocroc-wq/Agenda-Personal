@@ -258,6 +258,12 @@ export function AlunoDetailModal({
     : -1;
   const podeLembrarAtual =
     isAVencerAtual && diasRestantesAtual >= 0 && diasRestantesAtual <= 3;
+  const dataPagamentoLabel = pagamentoAtual
+    ? (pagamentoAtual.dataPagamento ?? pagamentoAtual.dataVencimento)
+        .split("-")
+        .reverse()
+        .join("/")
+    : "";
 
   const detalheVencimentoAtual = isEmAtrasoAtual
     ? `Atrasado há ${diasAtrasoAtual} ${diasAtrasoAtual === 1 ? "dia" : "dias"}`
@@ -269,9 +275,11 @@ export function AlunoDetailModal({
           : diasRestantesAtual <= 3
             ? `Vence em ${diasRestantesAtual} dias`
             : `Vence dia ${pagamentoAtual!.dataVencimento.split("-").slice(1).reverse().join("/")}`
-      : pagamentoAtual?.formaPagamento
-        ? `Pago via ${formatFormaPagamentoLabel(pagamentoAtual.formaPagamento)}`
-        : "Em dia";
+      : pagamentoAtual?.status === "pago"
+        ? `Pago em ${dataPagamentoLabel} · ${formatFormaPagamentoLabel(pagamentoAtual.formaPagamento ?? aluno.formaPagamentoPadrao ?? "pix")}`
+        : pagamentoAtual?.formaPagamento
+          ? `Pago via ${formatFormaPagamentoLabel(pagamentoAtual.formaPagamento)}`
+          : "Em dia";
 
   const notaChanged =
     notaDraft.trim() !== (aluno.observacoesGerais ?? "").trim();

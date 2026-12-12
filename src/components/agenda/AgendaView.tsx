@@ -53,7 +53,7 @@ import {
   getDiaSemanaKey,
   getInitials,
   getJornadaDoDia,
-  getWeekDaysMonToSat,
+  getWeekDays,
   hhmmToMinutes,
   isoToDateKey,
   toDateKey,
@@ -137,10 +137,6 @@ export function AgendaView() {
   const [weekReference, setWeekReference] = useState<Date>(() => new Date());
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
     const today = new Date();
-    // Se hoje for domingo, seleciona a segunda-feira da semana para exibir Seg-Sáb
-    if (today.getDay() === 0) {
-      return toDateKey(addDays(today, -6));
-    }
     return toDateKey(today);
   });
 
@@ -178,6 +174,7 @@ export function AgendaView() {
     aluno: Aluno;
     localId?: string;
     duracaoMinutos?: number;
+    dataHoraOriginal?: string;
   } | null>(null);
 
   const [trechosHibridos, setTrechosHibridos] = useState<TrechoRotaDia[]>([]);
@@ -193,7 +190,7 @@ export function AgendaView() {
   const [ignoredCheckinIds, setIgnoredCheckinIds] = useState<string[]>([]);
 
   const weekDays = useMemo(
-    () => getWeekDaysMonToSat(weekReference),
+    () => getWeekDays(weekReference),
     [weekReference]
   );
 
@@ -436,23 +433,21 @@ export function AgendaView() {
   function handlePrevWeek() {
     const prev = addDays(weekReference, -7);
     setWeekReference(prev);
-    const prevDays = getWeekDaysMonToSat(prev);
+    const prevDays = getWeekDays(prev);
     setSelectedDateKey(toDateKey(prevDays[0]));
   }
 
   function handleNextWeek() {
     const next = addDays(weekReference, 7);
     setWeekReference(next);
-    const nextDays = getWeekDaysMonToSat(next);
+    const nextDays = getWeekDays(next);
     setSelectedDateKey(toDateKey(nextDays[0]));
   }
 
   function handleGoToday() {
     const today = new Date();
     setWeekReference(today);
-    setSelectedDateKey(
-      today.getDay() === 0 ? toDateKey(addDays(today, -6)) : toDateKey(today)
-    );
+    setSelectedDateKey(toDateKey(today));
   }
 
   function showRadarFeedback(msg: string) {
@@ -613,6 +608,7 @@ export function AgendaView() {
         aluno: aulaConcluida.aluno,
         localId: aulaConcluida.localId || aulaConcluida.aluno.localPadraoId,
         duracaoMinutos: aulaConcluida.duracaoMinutos,
+        dataHoraOriginal: aulaConcluida.dataHoraInicio,
       });
     }
   }
@@ -982,13 +978,14 @@ export function AgendaView() {
         </Button>
       </div>
 
-      {/* Seletor de dias (Seg a Sáb) — exibido nas visões Dia e Mapa */}
+      {/* Seletor deslizante da semana — exibido nas visões Dia e Mapa */}
       {viewMode !== "mes" && (
         <section aria-label="Seletor semanal">
           <DaySelector
             days={weekDays}
             selectedDateKey={selectedDateKey}
             lessonCountByDay={lessonCountByDay}
+            sundayActive={getJornadaDoDia(config, "dom").ativo}
             onSelect={setSelectedDateKey}
             onPrevWeek={handlePrevWeek}
             onNextWeek={handleNextWeek}
@@ -1290,12 +1287,12 @@ export function AgendaView() {
               })}
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-canvas">
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-canvas">
               {selectedAula.status !== "agendada" ? (
                 <button
                   type="button"
                   onClick={() => handleCheckin("agendada")}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-forest"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-canvas px-2 text-xs font-semibold text-ink-secondary hover:bg-mint-soft hover:text-forest"
                 >
                   <Clock className="h-3.5 w-3.5" />
                   Voltar para agendada
@@ -1307,7 +1304,7 @@ export function AgendaView() {
               <button
                 type="button"
                 onClick={handleDeleteAula}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-dark hover:underline"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-sand-warm px-2 text-xs font-semibold text-amber-dark hover:bg-sand-warm/80"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Excluir aula
@@ -1324,6 +1321,7 @@ export function AgendaView() {
         aluno={reposicaoTarget?.aluno ?? null}
         localId={reposicaoTarget?.localId}
         duracaoMinutos={reposicaoTarget?.duracaoMinutos}
+        dataHoraOriginal={reposicaoTarget?.dataHoraOriginal}
         onReposicaoConfirmada={(msg) => showRadarFeedback(msg)}
       />
 

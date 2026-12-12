@@ -1,23 +1,38 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatShortDate, formatWeekdayShort, toDateKey } from "@/lib/format";
+import { formatWeekdayShort, toDateKey } from "@/lib/format";
 
 interface DaySelectorProps {
   days: Date[];
   selectedDateKey: string;
   lessonCountByDay: Record<string, number>;
+  sundayActive?: boolean;
   onSelect: (dateKey: string) => void;
   onPrevWeek: () => void;
   onNextWeek: () => void;
   onGoToday: () => void;
 }
 
+function formatIntervaloSemana(days: Date[]): string {
+  if (days.length === 0) return "";
+  const first = days[0];
+  const last = days[days.length - 1];
+  const monthFirst = first.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+  const monthLast = last.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+  const dayFirst = first.getDate();
+  const dayLast = last.getDate();
+  return monthFirst === monthLast
+    ? `${dayFirst}–${dayLast} ${monthLast}`
+    : `${dayFirst} ${monthFirst}–${dayLast} ${monthLast}`;
+}
+
 export function DaySelector({
   days,
   selectedDateKey,
   lessonCountByDay,
+  sundayActive = false,
   onSelect,
   onPrevWeek,
   onNextWeek,
@@ -25,34 +40,38 @@ export function DaySelector({
 }: DaySelectorProps) {
   const todayKey = toDateKey(new Date());
   const isTodaySelected = selectedDateKey === todayKey;
+  const selectedDayRef = useRef<HTMLButtonElement | null>(null);
+  const isCurrentWeek = days.some((day) => toDateKey(day) === todayKey);
+  const weekRange = formatIntervaloSemana(days);
 
-  const firstDay = days[0];
-  const lastDay = days[days.length - 1];
-  const rangeLabel =
-    firstDay && lastDay
-      ? `${formatShortDate(firstDay.toISOString())} – ${formatShortDate(lastDay.toISOString())}`
-      : "";
+  useEffect(() => {
+    selectedDayRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "center",
+    });
+  }, [selectedDateKey, days]);
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onPrevWeek}
             aria-label="Semana anterior"
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-ink-secondary shadow-card hover:text-forest transition-colors"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-ink-secondary shadow-card hover:text-forest transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="px-1.5 text-xs font-semibold text-ink-primary capitalize">
-            {rangeLabel}
+          <span className="truncate px-1.5 text-xs font-semibold text-ink-primary capitalize">
+            {isCurrentWeek ? "Esta semana" : "Semana"} · {weekRange}
           </span>
           <button
             type="button"
             onClick={onNextWeek}
             aria-label="Próxima semana"
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-ink-secondary shadow-card hover:text-forest transition-colors"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-ink-secondary shadow-card hover:text-forest transition-colors"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -62,32 +81,42 @@ export function DaySelector({
           <button
             type="button"
             onClick={onGoToday}
-            className="rounded-full bg-mint-soft px-3 py-1 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors"
+            className="shrink-0 rounded-full bg-mint-soft px-3 py-1 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors"
           >
             Hoje
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-6 gap-1.5">
+      <div
+        className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-1 pb-1"
+        role="group"
+        aria-label="Dias da semana"
+      >
         {days.map((day) => {
           const key = toDateKey(day);
           const isSelected = key === selectedDateKey;
           const isToday = key === todayKey;
+          const isSunday = day.getDay() === 0;
+          const isSundayMuted = isSunday && !sundayActive;
           const count = lessonCountByDay[key] ?? 0;
 
           return (
             <button
               key={key}
+              ref={isSelected ? selectedDayRef : undefined}
               type="button"
               onClick={() => onSelect(key)}
+              aria-current={isSelected ? "date" : undefined}
+              aria-label={`${formatWeekdayShort(day)}, dia ${day.getDate()}${count ? `, ${count} aulas` : ""}`}
               className={[
-                "flex flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-150",
+                "flex min-w-[52px] shrink-0 snap-center flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-150",
                 isSelected
                   ? "bg-forest text-white shadow-sm"
                   : isToday
                     ? "bg-mint-soft text-emerald-brand border border-mint-border"
                     : "bg-surface text-ink-secondary shadow-card hover:bg-mint-soft/50",
+                isSundayMuted ? "opacity-40" : "",
               ].join(" ")}
             >
               <span
@@ -98,11 +127,9 @@ export function DaySelector({
               >
                 {formatWeekdayShort(day)}
               </span>
-
               <span className="mt-1 text-sm font-semibold tabular-nums leading-none">
                 {day.getDate()}
               </span>
-
               <span className="mt-1.5 flex h-1.5 items-center justify-center gap-0.5">
                 {count > 0 && (
                   <span

@@ -70,10 +70,22 @@ export function LessonCard({
   const nomeAluno = aula.aluno?.nome ?? "Aluno";
   const nomeLocal = aula.local?.nome ?? "Local não definido";
   const isAgendada = aula.status === "agendada";
-  const isCancelada = aula.status === "cancelada_personal";
+  const isDesmarcada =
+    aula.status === "falta_repor" || aula.status === "cancelada_personal";
+  const isFaltaCobrada = aula.status === "falta_cobrada";
   const inicioMs = new Date(aula.dataHoraInicio).getTime();
   const fimMs = inicioMs + aula.duracaoMinutos * 60_000;
   const emAula = isAgendada && agora !== null && agora >= inicioMs && agora < fimMs;
+  const nowMs = agora ?? Date.now();
+  const hojeInicio = new Date(nowMs);
+  hojeInicio.setHours(0, 0, 0, 0);
+  const aulaInicioDia = new Date(inicioMs);
+  aulaInicioDia.setHours(0, 0, 0, 0);
+  const diasAteAula = Math.max(
+    0,
+    Math.ceil((aulaInicioDia.getTime() - hojeInicio.getTime()) / 86_400_000)
+  );
+  const confirmacaoUrgente = diasAteAula === 0;
 
   useEffect(() => {
     setAgora(Date.now());
@@ -92,7 +104,8 @@ export function LessonCard({
       variant="default"
       padding="md"
       className={[
-        isCancelada ? "opacity-60 border-dashed bg-slate-50" : "",
+        isDesmarcada ? "opacity-60 border-dashed bg-[#F8FAFC]" : "",
+        isFaltaCobrada ? "border border-sand-border/80 bg-sand-warm/45" : "",
         emAula ? "border-l-4 border-l-emerald-brand bg-mint-soft" : "",
       ].filter(Boolean).join(" ")}
     >
@@ -109,11 +122,11 @@ export function LessonCard({
           />
 
           <div className="min-w-0">
-            <span className={["text-xs font-semibold tabular-nums text-emerald-brand", isCancelada ? "line-through" : ""].join(" ")}>
+            <span className={["text-xs font-semibold tabular-nums text-emerald-brand", isDesmarcada ? "line-through" : ""].join(" ")}>
               {formatTime(aula.dataHoraInicio)} –{" "}
               {formatEndTime(aula.dataHoraInicio, aula.duracaoMinutos)}
             </span>
-            <h3 className={["mt-0.5 truncate text-[15px] font-semibold text-ink-primary group-hover:text-emerald-brand transition-colors", isCancelada ? "line-through" : ""].join(" ")}>
+            <h3 className={["mt-0.5 truncate text-[15px] font-semibold text-ink-primary group-hover:text-emerald-brand transition-colors", isDesmarcada ? "line-through" : ""].join(" ")}>
               {nomeAluno}
             </h3>
           </div>
@@ -146,7 +159,7 @@ export function LessonCard({
         </div>
       )}
 
-      {isCancelada && (
+      {isDesmarcada && (
         <p className="mt-2 text-[11px] font-medium text-ink-muted">
           Desmarcada • Reposição gerada
         </p>
@@ -195,17 +208,30 @@ export function LessonCard({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {isAgendada && (
+          {isAgendada && inicioMs > nowMs && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenConfirmacao(aula);
               }}
-              className="inline-flex items-center gap-1 rounded-xl bg-canvas px-2.5 py-1.5 text-xs font-semibold text-ink-secondary hover:bg-mint-soft hover:text-emerald-brand transition-colors"
+              className={[
+                "inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                confirmacaoUrgente
+                  ? "border border-sand-border bg-sand-warm text-amber-dark hover:bg-sand-warm/80"
+                  : diasAteAula <= 2
+                    ? "bg-mint-soft text-emerald-brand hover:bg-mint-soft/80"
+                    : "bg-canvas text-ink-secondary hover:bg-mint-soft hover:text-emerald-brand",
+              ].join(" ")}
             >
               <MessageCircle className="h-3.5 w-3.5 text-emerald-brand" />
-              Confirmar aula
+              {diasAteAula === 0
+                ? "Confirmar hoje"
+                : diasAteAula === 1
+                  ? "Confirmar amanhã"
+                  : diasAteAula <= 2
+                    ? `Confirmar em ${diasAteAula} dias`
+                    : "Confirmar aula"}
             </button>
           )}
 

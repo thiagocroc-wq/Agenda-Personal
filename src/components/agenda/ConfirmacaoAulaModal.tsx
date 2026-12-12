@@ -4,7 +4,13 @@ import React, { useEffect, useState } from "react";
 import { MessageCircle, CheckCircle2 } from "lucide-react";
 import { AulaDetalhada } from "@/types";
 import { registrarConfirmacaoEnviada } from "@/services/database";
-import { buildWhatsappUrl, formatTime } from "@/lib/format";
+import {
+  addDays,
+  buildWhatsappUrl,
+  formatShortDate,
+  formatTime,
+  toDateKey,
+} from "@/lib/format";
 import { Badge, Button, Modal } from "@/components/ui";
 
 type ModeloConfirmacaoId = "parceiro" | "direto" | "regra" | "retomada";
@@ -22,8 +28,16 @@ const MODELOS: { id: ModeloConfirmacaoId; label: string }[] = [
   { id: "retomada", label: "Atenção extra / Retomada" },
 ];
 
-function getDiaSemanaPtBR(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString("pt-BR", { weekday: "long" });
+function getQuandoAula(isoDate: string): string {
+  const hoje = new Date();
+  const amanha = addDays(hoje, 1);
+  const key = toDateKey(new Date(isoDate));
+  if (key === toDateKey(hoje)) return "hoje";
+  if (key === toDateKey(amanha)) return "amanhã";
+  const dia = new Date(isoDate).toLocaleDateString("pt-BR", {
+    weekday: "long",
+  });
+  return `${dia} (${formatShortDate(isoDate)})`;
 }
 
 function montarTextoModelo(
@@ -33,18 +47,18 @@ function montarTextoModelo(
   const nome = aula.aluno?.nome.split(" ")[0] ?? "Aluno";
   const hora = formatTime(aula.dataHoraInicio);
   const academia = aula.local?.nome ?? "academia";
-  const diaSemana = getDiaSemanaPtBR(aula.dataHoraInicio);
+  const quando = getQuandoAula(aula.dataHoraInicio);
   const regraHoras = aula.aluno?.regraCancelamentoHoras ?? 4;
 
   switch (modeloId) {
     case "parceiro":
-      return `Fala ${nome}! Tudo certo pro nosso treino amanhã às ${hora} na ${academia}? Bora pra cima! 💪`;
+      return `Fala ${nome}! Tudo certo pro nosso treino ${quando} às ${hora} na ${academia}? Bora pra cima! 💪`;
     case "direto":
-      return `Oi ${nome}, passando para confirmar nosso treino de amanhã (${diaSemana}), às ${hora}, na ${academia}. Tudo certo?`;
+      return `Oi ${nome}, passando para confirmar nosso treino ${quando}, às ${hora}, na ${academia}. Tudo certo?`;
     case "regra":
-      return `Oi ${nome}! Confirmando nosso treino de amanhã às ${hora} na ${academia}. Lembrando que reagendamentos precisam ser avisados com pelo menos ${regraHoras}h de antecedência. Até lá!`;
+      return `Oi ${nome}! Confirmando nosso treino ${quando} às ${hora} na ${academia}. Lembrando que reagendamentos precisam ser avisados com pelo menos ${regraHoras}h de antecedência. Até lá!`;
     case "retomada":
-      return `Oi ${nome}, tudo bem? Animado para nosso treino amanhã às ${hora} na ${academia}! Qualquer imprevisto me avisa por aqui. Até amanhã!`;
+      return `Oi ${nome}, tudo bem? Animado para nosso treino ${quando} às ${hora} na ${academia}! Qualquer imprevisto me avisa por aqui. Até lá!`;
   }
 }
 
@@ -83,7 +97,7 @@ export function ConfirmacaoAulaModal({
       open={open}
       onClose={onClose}
       title="Confirmar aula"
-      subtitle={`${aula.aluno.nome} · ${formatTime(aula.dataHoraInicio)} · ${aula.local?.nome ?? ""}`}
+      subtitle={`${aula.aluno.nome} · ${formatShortDate(aula.dataHoraInicio)} às ${formatTime(aula.dataHoraInicio)} · ${aula.local?.nome ?? ""}`}
     >
       <div className="space-y-4">
         {aula.confirmacaoEnviadaEm && (
