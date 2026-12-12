@@ -1000,12 +1000,10 @@ export function AgendaView() {
           selectedDateKey={selectedDateKey}
           config={config}
           onSelectDate={(key) => {
-            setSelectedDateKey(key);
-            setWeekReference(dateKeyToDate(key));
+          setSelectedDateKey(key); 
           }}
           onOpenDayTimeline={(key) => {
             setSelectedDateKey(key);
-            setWeekReference(dateKeyToDate(key));
             setViewMode("lista");
           }}
           onAgendarNoDia={(key) => {
@@ -1271,9 +1269,9 @@ export function AgendaView() {
                     fullWidth
                     onClick={() => handleCheckin(option.status)}
                     leftIcon={option.icon}
-                    className="justify-start text-left h-auto py-3 px-4"
+                    className="!justify-start text-left h-auto py-3 px-4"
                   >
-                    <div className="flex flex-col items-start">
+                    <div className="min-w-0 flex-1 text-left">
                       <span className="text-sm font-semibold leading-tight">
                         {option.label}
                         {isCurrent ? " (atual)" : ""}
