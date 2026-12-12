@@ -1,0 +1,6 @@
+COMPLEMENTO DOS TIPOS DE CRÉDITO
+
+Adiciona ao tipo Aluno os dois campos opcionais necessários para compilar e persistir o crédito a devolver.
+
+Aplique na raiz do projeto:
+Expand-Archive -LiteralPath "C:\Users\thiag\Documents\Codex\2026-12-11\eu-x20\outputs\complemento-tipos-credito.zip" -DestinationPath . -Force

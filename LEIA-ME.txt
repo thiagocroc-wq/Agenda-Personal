@@ -1,0 +1,12 @@
+AJUSTES DE PERFIL, MENSAGENS E ENCAIXE
+
+1. No Supabase, abra o SQL Editor e execute o conteúdo de:
+   supabase/migrations/20261212040000_credito_devolucao.sql
+   Isso cria, se ainda faltarem, as colunas de crédito a devolver e atualiza o cache da API.
+
+2. Na pasta raiz do projeto rota-fit, extraia este ZIP com substituição dos arquivos existentes, preservando as pastas.
+
+3. Verifique os tipos com:
+   npx --no-install tsc --noEmit
+
+4. Se estiver tudo certo, faça commit e push para o Vercel publicar.
