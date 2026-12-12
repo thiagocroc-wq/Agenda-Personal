@@ -12,19 +12,20 @@ const config: Config = {
         sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
       },
       colors: {
-        canvas: "#F1F5F3",
-        surface: "#FFFFFF",
+        shell: "rgb(var(--color-shell) / <alpha-value>)",
+        canvas: "rgb(var(--color-canvas) / <alpha-value>)",
+        surface: "rgb(var(--color-surface) / <alpha-value>)",
         forest: {
-          DEFAULT: "#123B2D",
-          deep: "#0D2C21",
+          DEFAULT: "rgb(var(--color-forest) / <alpha-value>)",
+          deep: "rgb(var(--color-forest-deep) / <alpha-value>)",
         },
         emerald: {
-          brand: "#1C6B51",
-          hover: "#175943",
+          brand: "rgb(var(--color-emerald) / <alpha-value>)",
+          hover: "rgb(var(--color-emerald-hover) / <alpha-value>)",
         },
         mint: {
-          soft: "#E8F3EE",
-          border: "#C7E2D6",
+          soft: "rgb(var(--color-mint) / <alpha-value>)",
+          border: "rgb(var(--color-mint-border) / <alpha-value>)",
         },
         sand: {
           warm: "#FDF3E3",
@@ -35,9 +36,9 @@ const config: Config = {
           dark: "#B46E1B",
         },
         ink: {
-          primary: "#10241D",
-          secondary: "#4B6158",
-          muted: "#7A8F86",
+          primary: "rgb(var(--color-ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--color-ink-secondary) / <alpha-value>)",
+          muted: "rgb(var(--color-ink-muted) / <alpha-value>)",
         },
       },
       boxShadow: {

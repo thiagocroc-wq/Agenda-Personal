@@ -38,7 +38,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={inter.variable}>
+    <html lang="pt-BR" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { if (localStorage.getItem("eu_personal_theme_v1") === "fitness") { document.documentElement.dataset.theme = "fitness"; const updateThemeColor = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#EDF1F6"); updateThemeColor(); document.addEventListener("DOMContentLoaded", updateThemeColor, { once: true }); } } catch {}`,
+          }}
+        />
+      </head>
       <body className="font-sans antialiased">
         <AppShell>{children}</AppShell>
       </body>

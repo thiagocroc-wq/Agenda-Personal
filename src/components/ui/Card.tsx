@@ -10,7 +10,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const variantClasses: Record<CardVariant, string> = {
   default: "bg-surface text-ink-primary shadow-card",
-  hero: "bg-gradient-to-br from-forest to-emerald-brand text-white shadow-hero",
+  hero: "app-hero-card bg-gradient-to-br from-forest to-emerald-brand text-white shadow-hero",
   soft: "bg-mint-soft text-forest border border-mint-border/70",
   warm: "bg-sand-warm text-amber-dark border border-sand-border/80",
 };

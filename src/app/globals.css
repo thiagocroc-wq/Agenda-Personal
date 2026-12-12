@@ -2,15 +2,80 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --color-shell: 229 236 232;
+  --color-canvas: 241 245 243;
+  --color-surface: 255 255 255;
+  --color-forest: 18 59 45;
+  --color-forest-deep: 13 44 33;
+  --color-emerald: 28 107 81;
+  --color-emerald-hover: 23 89 67;
+  --color-mint: 232 243 238;
+  --color-mint-border: 199 226 214;
+  --color-ink-primary: 16 36 29;
+  --color-ink-secondary: 75 97 88;
+  --color-ink-muted: 122 143 134;
+}
+
+html[data-theme="fitness"] {
+  --color-shell: 237 241 246;
+  --color-canvas: 245 247 250;
+  --color-surface: 255 255 255;
+  --color-forest: 255 112 56;
+  --color-forest-deep: 230 87 39;
+  --color-emerald: 234 96 43;
+  --color-emerald-hover: 214 79 32;
+  --color-mint: 255 239 230;
+  --color-mint-border: 255 211 190;
+  --color-ink-primary: 23 33 43;
+  --color-ink-secondary: 84 99 115;
+  --color-ink-muted: 126 140 154;
+}
+
+html[data-theme="fitness"] [data-app-area="encaixe"] {
+  --color-forest: 43 155 255;
+  --color-forest-deep: 23 129 225;
+  --color-emerald: 36 139 235;
+  --color-emerald-hover: 24 118 210;
+  --color-mint: 232 245 255;
+  --color-mint-border: 193 224 250;
+}
+
+html[data-theme="fitness"] [data-app-area="alunos"] {
+  --color-forest: 139 92 246;
+  --color-forest-deep: 116 69 222;
+  --color-emerald: 124 78 229;
+  --color-emerald-hover: 105 63 207;
+  --color-mint: 244 238 255;
+  --color-mint-border: 220 205 250;
+}
+
+html[data-theme="fitness"] .app-hero-card {
+  background-color: #fff;
+  background-image: none;
+  border: 1px solid #e1e6eb;
+  box-shadow: 0 5px 18px rgba(23, 33, 43, 0.07);
+}
+
+html[data-theme="fitness"] .app-hero-card [class*="text-white"] {
+  color: rgb(var(--color-ink-primary)) !important;
+}
+
+html[data-theme="fitness"] .app-hero-card [class*="bg-white/"] {
+  background-color: #f2f5f8;
+  border: 1px solid #e7ebef;
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    background-color: #E5ECE8;
+    background-color: rgb(var(--color-shell));
   }
 
   body {
-    color: #10241D;
-    background-color: #E5ECE8;
+    color: rgb(var(--color-ink-primary));
+    background-color: rgb(var(--color-shell));
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

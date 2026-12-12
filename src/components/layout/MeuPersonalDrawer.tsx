@@ -25,6 +25,7 @@ import {
   Compass,
   Bell,
   Send,
+  Palette,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -56,6 +57,7 @@ import {
   parseCurrencyInput,
 } from "@/lib/format";
 import { Button, Card, CurrencyInput, Modal } from "@/components/ui";
+import { getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
 import { useInAppNotifications } from "@/components/InAppNotificationBanner";
 import {
   clearDeferredInstallPrompt,
@@ -175,6 +177,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  const [appTheme, setSelectedAppTheme] = useState<AppTheme>("classic");
 
   const hydrateFromConfig = (c: ConfiguracoesPersonal) => {
     setNomePersonal(c.nomePersonal ?? "");
@@ -196,6 +199,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    setSelectedAppTheme(getAppTheme());
     setSavedToast(false);
     setPhotoFeedback(null);
     setSaveError(null);
@@ -219,6 +223,11 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
       setCanInstallPwa(Boolean(getDeferredInstallPrompt()));
     });
   }, [open]);
+
+  function chooseAppTheme(theme: AppTheme) {
+    setAppTheme(theme);
+    setSelectedAppTheme(theme);
+  }
 
   function buildPayload(
     overrides?: Partial<ConfiguracoesPersonal>
@@ -454,6 +463,46 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
       subtitle="Foto de perfil, jornada dia a dia e horários protegidos"
     >
       <div className="space-y-6">
+        <section className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Palette className="h-4 w-4 text-emerald-brand" />
+            <h3 className="text-sm font-bold text-ink-primary">Aparência</h3>
+          </div>
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            Escolha o visual do app. A preferência fica salva neste dispositivo.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={appTheme === "classic"}
+              onClick={() => chooseAppTheme("classic")}
+              className={`rounded-2xl border p-3 text-left transition-colors ${appTheme === "classic" ? "border-emerald-brand bg-mint-soft" : "border-canvas bg-surface"}`}
+            >
+              <span className="mb-2 flex gap-1.5" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#123B2D]" />
+                <span className="h-3 w-3 rounded-full bg-[#1C6B51]" />
+                <span className="h-3 w-3 rounded-full bg-[#E8F3EE] ring-1 ring-black/5" />
+              </span>
+              <span className="block text-xs font-semibold text-ink-primary">Atual</span>
+              <span className="mt-0.5 block text-[10px] text-ink-secondary">Verde e menta</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={appTheme === "fitness"}
+              onClick={() => chooseAppTheme("fitness")}
+              className={`rounded-2xl border p-3 text-left transition-colors ${appTheme === "fitness" ? "border-emerald-brand bg-mint-soft" : "border-canvas bg-surface"}`}
+            >
+              <span className="mb-2 flex gap-1.5" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#FF7038]" />
+                <span className="h-3 w-3 rounded-full bg-[#2B9BFF]" />
+                <span className="h-3 w-3 rounded-full bg-[#8B5CF6]" />
+              </span>
+              <span className="block text-xs font-semibold text-ink-primary">Fitness colorido</span>
+              <span className="mt-0.5 block text-[10px] text-ink-secondary">Laranja, azul e violeta</span>
+            </button>
+          </div>
+        </section>
+
         {saveError && (
           <div className="rounded-2xl bg-sand-warm border border-sand-border px-3.5 py-2.5 text-xs font-medium text-amber-dark">
             {saveError}

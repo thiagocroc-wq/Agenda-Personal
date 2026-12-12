@@ -17,6 +17,11 @@ export function AppShell({ children }: AppShellProps) {
   const router = useRouter();
   const hideNav =
     pathname.startsWith("/login") || pathname.startsWith("/aluno/");
+  const appArea = pathname.startsWith("/encaixe")
+    ? "encaixe"
+    : pathname.startsWith("/alunos") || pathname.startsWith("/aluno/")
+      ? "alunos"
+      : "agenda";
 
   useEffect(() => {
     if (pathname !== "/" || typeof window === "undefined") return;
@@ -31,8 +36,11 @@ export function AppShell({ children }: AppShellProps) {
     <InAppNotificationProvider>
       <AlunoProfileProvider>
         <PwaRegister />
-        <div className="min-h-screen bg-[#E5ECE8] sm:py-0">
-          <div className="relative mx-auto min-h-screen w-full max-w-md bg-canvas shadow-xl flex flex-col">
+        <div className="min-h-screen bg-shell sm:py-0">
+          <div
+            data-app-area={appArea}
+            className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-canvas shadow-xl"
+          >
             <AuthGate>
               <main className={hideNav ? "flex-1" : "flex-1 pb-24"}>
                 {children}
