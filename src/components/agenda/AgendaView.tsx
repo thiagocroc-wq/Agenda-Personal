@@ -72,6 +72,7 @@ import { AvisoAtrasoModal, AlertaAtrasoInfo } from "./AvisoAtrasoModal";
 import { HorariosDisponiveisModal } from "./HorariosDisponiveisModal";
 import { MonthCalendarView } from "./MonthCalendarView";
 import { SugestoesReposicaoModal } from "./SugestoesReposicaoModal";
+import { AlunoFormModal } from "@/components/alunos/AlunoFormModal";
 import type { TrechoRotaDia } from "./RouteMap";
 import {
   buildGoogleMapsRouteUrl,
@@ -162,8 +163,16 @@ export function AgendaView() {
     time?: string;
     duracaoMinutos?: number;
     localId?: string;
+    alunoId?: string;
   } | null>(null);
   const [horariosLivresOpen, setHorariosLivresOpen] = useState(false);
+  const [novoAlunoOpen, setNovoAlunoOpen] = useState(false);
+  const [novoAlunoPreset, setNovoAlunoPreset] = useState<{
+    dateKey: string;
+    time: string;
+    duracaoMinutos: number;
+    localId?: string;
+  } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reposicaoTarget, setReposicaoTarget] = useState<{
     aluno: Aluno;
@@ -1331,6 +1340,27 @@ export function AgendaView() {
           setAgendarPreset(preset);
           setAgendarOpen(true);
         }}
+        onCadastrarNovoAluno={(preset) => {
+          setHorariosLivresOpen(false);
+          setNovoAlunoPreset(preset);
+          setNovoAlunoOpen(true);
+        }}
+      />
+
+      <AlunoFormModal
+        open={novoAlunoOpen}
+        onClose={() => {
+          setNovoAlunoOpen(false);
+          setNovoAlunoPreset(null);
+        }}
+        locais={locais}
+        onSaved={(novoAluno) => {
+          setNovoAlunoOpen(false);
+          if (!novoAlunoPreset) return;
+          setAgendarPreset({ ...novoAlunoPreset, alunoId: novoAluno.id });
+          setAgendarOpen(true);
+          setNovoAlunoPreset(null);
+        }}
       />
 
       {/* Modal Agendar Aula / Bloquear Horário / Reagendar */}
@@ -1345,6 +1375,7 @@ export function AgendaView() {
         initialTime={agendarPreset?.time}
         initialDuration={agendarPreset?.duracaoMinutos}
         initialLocalId={agendarPreset?.localId}
+        initialAlunoId={agendarPreset?.alunoId}
         editingAula={editingAula}
         aulas={aulas}
         config={config}

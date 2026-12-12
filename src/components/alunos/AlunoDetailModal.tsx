@@ -358,9 +358,14 @@ export function AlunoDetailModal({
       const base = dateKeyToDate(rescheduleDate);
       const [h, m] = rescheduleTime.split(":").map(Number);
       base.setHours(h || 0, m || 0, 0, 0);
+      const novaDataHora = base.toISOString();
+      const mudouHorario = novaDataHora !== aula.dataHoraInicio;
       await saveAula({
         ...aula,
-        dataHoraInicio: base.toISOString(),
+        dataHoraInicio: novaDataHora,
+        reagendada: Boolean(aula.reagendada || mudouHorario),
+        dataHoraOriginal:
+          aula.dataHoraOriginal ?? (mudouHorario ? aula.dataHoraInicio : undefined),
       });
       setActiveAulaId(null);
       setRescheduleMode(false);
@@ -724,6 +729,11 @@ export function AlunoDetailModal({
                         <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
                           {aulaLocal?.nome ?? "Local não definido"}
                         </p>
+                        {aula.reagendada && aula.dataHoraOriginal && (
+                          <p className="mt-1 text-[10px] font-semibold text-amber-dark">
+                            Reagendada · Original: {formatShortDate(aula.dataHoraOriginal)} · {formatTime(aula.dataHoraOriginal)}
+                          </p>
+                        )}
                       </div>
 
                       {isAgendada ? (

@@ -660,6 +660,8 @@ function mapAulaFromRow(r: any): Aula {
     observacoes: r.observacoes ?? "",
     confirmacaoEnviadaEm: r.confirmacao_enviada_em ?? undefined,
     alunoConfirmou: Boolean(r.aluno_confirmou),
+    reagendada: Boolean(r.reagendada),
+    dataHoraOriginal: r.data_hora_original ?? undefined,
   };
 }
 
@@ -675,6 +677,8 @@ function mapAulaToRow(a: Aula, userId: string) {
     observacoes: a.observacoes ?? "",
     confirmacao_enviada_em: a.confirmacaoEnviadaEm ?? null,
     aluno_confirmou: Boolean(a.alunoConfirmou),
+    reagendada: Boolean(a.reagendada),
+    data_hora_original: a.dataHoraOriginal ?? null,
   };
 }
 

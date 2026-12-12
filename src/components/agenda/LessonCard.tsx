@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   MapPin,
   Clock,
@@ -65,10 +65,21 @@ export function LessonCard({
   onToggleConfirmou,
 }: LessonCardProps) {
   const { openAlunoProfile } = useAlunoProfile();
+  const [agora, setAgora] = useState<number | null>(null);
   const statusInfo = STATUS_META[aula.status];
   const nomeAluno = aula.aluno?.nome ?? "Aluno";
   const nomeLocal = aula.local?.nome ?? "Local não definido";
   const isAgendada = aula.status === "agendada";
+  const isCancelada = aula.status === "cancelada_personal";
+  const inicioMs = new Date(aula.dataHoraInicio).getTime();
+  const fimMs = inicioMs + aula.duracaoMinutos * 60_000;
+  const emAula = isAgendada && agora !== null && agora >= inicioMs && agora < fimMs;
+
+  useEffect(() => {
+    setAgora(Date.now());
+    const timer = window.setInterval(() => setAgora(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   function handleOpenProfile() {
     if (aula.alunoId) {
@@ -80,7 +91,10 @@ export function LessonCard({
     <Card
       variant="default"
       padding="md"
-      className={aula.status === "cancelada_personal" ? "opacity-75" : ""}
+      className={[
+        isCancelada ? "opacity-60 border-dashed bg-slate-50" : "",
+        emAula ? "border-l-4 border-l-emerald-brand bg-mint-soft" : "",
+      ].filter(Boolean).join(" ")}
     >
       <div className="flex items-start justify-between gap-3">
         <button
@@ -95,11 +109,11 @@ export function LessonCard({
           />
 
           <div className="min-w-0">
-            <span className="text-xs font-semibold tabular-nums text-emerald-brand">
+            <span className={["text-xs font-semibold tabular-nums text-emerald-brand", isCancelada ? "line-through" : ""].join(" ")}>
               {formatTime(aula.dataHoraInicio)} –{" "}
               {formatEndTime(aula.dataHoraInicio, aula.duracaoMinutos)}
             </span>
-            <h3 className="mt-0.5 truncate text-[15px] font-semibold text-ink-primary group-hover:text-emerald-brand transition-colors">
+            <h3 className={["mt-0.5 truncate text-[15px] font-semibold text-ink-primary group-hover:text-emerald-brand transition-colors", isCancelada ? "line-through" : ""].join(" ")}>
               {nomeAluno}
             </h3>
           </div>
@@ -119,6 +133,30 @@ export function LessonCard({
           </Badge>
         </button>
       </div>
+
+      {emAula && (
+        <div className="mt-2 flex justify-end">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-emerald-brand">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-brand opacity-50" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-brand" />
+            </span>
+            Em aula
+          </span>
+        </div>
+      )}
+
+      {isCancelada && (
+        <p className="mt-2 text-[11px] font-medium text-ink-muted">
+          Desmarcada • Reposição gerada
+        </p>
+      )}
+
+      {aula.reagendada && aula.dataHoraOriginal && (
+        <p className="mt-2 inline-flex rounded-full bg-sand-warm px-2.5 py-1 text-[11px] font-semibold text-amber-dark">
+          Reagendada · Original: {new Date(aula.dataHoraOriginal).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })} · {formatTime(aula.dataHoraOriginal)}
+        </p>
+      )}
 
       {/* Status de confirmação (quando aula agendada e já teve aviso enviado) */}
       {isAgendada && aula.confirmacaoEnviadaEm && (

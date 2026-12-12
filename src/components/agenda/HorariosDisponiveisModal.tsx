@@ -40,6 +40,12 @@ interface HorariosDisponiveisModalProps {
     duracaoMinutos: number;
     localId?: string;
   }) => void;
+  onCadastrarNovoAluno?: (params: {
+    dateKey: string;
+    time: string;
+    duracaoMinutos: number;
+    localId?: string;
+  }) => void;
 }
 
 interface JanelaLivre {
@@ -87,6 +93,7 @@ export function HorariosDisponiveisModal({
   locais,
   config,
   onAgendarHorario,
+  onCadastrarNovoAluno,
 }: HorariosDisponiveisModalProps) {
   const [semana, setSemana] = useState<"atual" | "proxima">("atual");
   const [localFiltroId, setLocalFiltroId] = useState<string>("");
@@ -564,22 +571,40 @@ export function HorariosDisponiveisModal({
 
             {/* Quando apenas 1 horário selecionado: atalho para agendar aluno cadastrado */}
             {selecionadas.length === 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const unico = selecionadas[0];
-                  onAgendarHorario({
-                    dateKey: unico.dateKey,
-                    time: unico.horario,
-                    duracaoMinutos: duracaoMin,
-                    localId: localFiltroId || undefined,
-                  });
-                }}
-                className="flex w-full items-center justify-center gap-1.5 pt-1 text-xs font-semibold text-emerald-brand hover:underline"
-              >
-                <CalendarPlus className="h-3.5 w-3.5" />
-                + Agendar aluno cadastrado neste horário
-              </button>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unico = selecionadas[0];
+                    onAgendarHorario({
+                      dateKey: unico.dateKey,
+                      time: unico.horario,
+                      duracaoMinutos: duracaoMin,
+                      localId: localFiltroId || undefined,
+                    });
+                  }}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-surface px-2 text-xs font-semibold text-emerald-brand hover:bg-mint-soft"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  Aluno cadastrado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unico = selecionadas[0];
+                    onCadastrarNovoAluno?.({
+                      dateKey: unico.dateKey,
+                      time: unico.horario,
+                      duracaoMinutos: duracaoMin,
+                      localId: localFiltroId || undefined,
+                    });
+                  }}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-forest px-2 text-xs font-semibold text-white hover:bg-emerald-brand"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  + Novo aluno
+                </button>
+              </div>
             )}
           </div>
         )}

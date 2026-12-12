@@ -627,6 +627,9 @@ export function sugerirHorariosParaNovoAluno(params: {
   const locaisMap = new Map(locais.map((l) => [l.id, l]));
   const localAlvo = locaisMap.get(localId);
   if (!localAlvo) return [];
+  // Evita sugerir horários que já passaram no início da semana atual.
+  // Mantém uma margem de 30 minutos para deslocamento/preparação no dia de hoje.
+  const menorInicioPermitido = referenceDate.getTime() + 30 * 60_000;
 
   const diasSemana = getWeekDays(referenceDate).filter(
     (dia) => getJornadaDoDia(config, getDiaSemanaKey(dia)).ativo
@@ -690,6 +693,8 @@ export function sugerirHorariosParaNovoAluno(params: {
       const dataObjFimCheck = new Date(
         dataObjCheck.getTime() + duracaoMinutos * 60_000
       );
+
+      if (dataObjCheck.getTime() < menorInicioPermitido) continue;
 
       const temConflito =
         ocupados.some((o) => startMin < o.endMin && endMin > o.startMin) ||

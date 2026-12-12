@@ -48,6 +48,8 @@ export interface Aula {
   observacoes: string;
   confirmacaoEnviadaEm?: string; // ISO 8601
   alunoConfirmou?: boolean;
+  reagendada?: boolean;
+  dataHoraOriginal?: string; // ISO 8601; primeiro horário antes do reagendamento
 }
 
 export type StatusPagamento = "pago" | "pendente" | "atrasado";

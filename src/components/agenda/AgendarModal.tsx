@@ -30,6 +30,7 @@ interface AgendarModalProps {
   initialTime?: string;
   initialDuration?: number;
   initialLocalId?: string;
+  initialAlunoId?: string;
   editingAula?: Aula | null;
   aulas?: Aula[];
   config?: ConfiguracoesPersonal | null;
@@ -54,6 +55,7 @@ export function AgendarModal({
   initialTime,
   initialDuration,
   initialLocalId,
+  initialAlunoId,
   editingAula = null,
   aulas = [],
   config = null,
@@ -106,16 +108,16 @@ export function AgendarModal({
 
     const primeiroAluno = alunosAtivos[0] ?? alunos[0];
     if (primeiroAluno) {
-      setAlunoId(primeiroAluno.id);
+      setAlunoId(initialAlunoId || primeiroAluno.id);
       setLocalId(
         initialLocalId || primeiroAluno.localPadraoId || locais[0]?.id || ""
       );
     } else {
-      setAlunoId("");
+      setAlunoId(initialAlunoId || "");
       setLocalId(initialLocalId || locais[0]?.id || "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingAula?.id, defaultDateKey, initialTime, initialDuration, initialLocalId, alunos, locais]);
+  }, [open, editingAula?.id, defaultDateKey, initialTime, initialDuration, initialLocalId, initialAlunoId, alunos, locais]);
 
   const conflitoAtual = useMemo(() => {
     if (!open || tab !== "aula" || !data || !horario) {
@@ -213,13 +215,19 @@ export function AgendarModal({
       baseDate.setHours(h || 0, m || 0, 0, 0);
 
       if (editingAula) {
+        const novaDataHora = baseDate.toISOString();
+        const mudouHorario = novaDataHora !== editingAula.dataHoraInicio;
         await saveAula({
           ...editingAula,
           alunoId,
           localId,
-          dataHoraInicio: baseDate.toISOString(),
+          dataHoraInicio: novaDataHora,
           duracaoMinutos,
           observacoes: observacoes.trim(),
+          reagendada: Boolean(editingAula.reagendada || mudouHorario),
+          dataHoraOriginal:
+            editingAula.dataHoraOriginal ??
+            (mudouHorario ? editingAula.dataHoraInicio : undefined),
         });
         onClose();
         return;

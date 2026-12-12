@@ -92,8 +92,13 @@ create table if not exists public.aulas (
   observacoes text not null default '',
   confirmacao_enviada_em timestamptz,
   aluno_confirmou boolean not null default false,
+  reagendada boolean not null default false,
+  data_hora_original timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.aulas add column if not exists reagendada boolean not null default false;
+alter table public.aulas add column if not exists data_hora_original timestamptz;
 
 create index if not exists idx_aulas_user_id on public.aulas(user_id);
 create index if not exists idx_aulas_data_hora on public.aulas(data_hora_inicio);
