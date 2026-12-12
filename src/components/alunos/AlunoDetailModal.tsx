@@ -406,12 +406,13 @@ export function AlunoDetailModal({
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Perfil do aluno"
-      subtitle={formatWhatsappMask(aluno.whatsapp)}
-    >
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Perfil do aluno"
+        subtitle={formatWhatsappMask(aluno.whatsapp)}
+      >
       <div className="space-y-4">
         {actionError && (
           <div className="rounded-xl bg-sand-warm border border-sand-border px-3.5 py-2.5 text-xs font-medium text-amber-dark">
@@ -1049,6 +1050,8 @@ export function AlunoDetailModal({
         </div>
       </div>
 
+      </Modal>
+
       <ExtratoAlunoModal
         open={extratoOpen}
         onClose={() => setExtratoOpen(false)}
@@ -1077,6 +1080,6 @@ export function AlunoDetailModal({
         aluno={aluno}
         config={configParaConflito}
       />
-    </Modal>
+    </>
   );
 }

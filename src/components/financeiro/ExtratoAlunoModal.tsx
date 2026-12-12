@@ -122,48 +122,73 @@ export function ExtratoAlunoModal({
 
     ctx.fillStyle = "#F1F5F3";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#123B2D";
-    drawRoundedRect(ctx, 56, 56, 968, 1238, 48);
+    ctx.fillStyle = "#FFFFFF";
+    drawRoundedRect(ctx, 60, 54, 960, 1242, 40);
     ctx.fill();
-    ctx.fillStyle = "#E8F3EE";
-    drawRoundedRect(ctx, 88, 88, 904, 1174, 34);
+    ctx.strokeStyle = "#DCE8E2";
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, 60, 54, 960, 1242, 40);
+    ctx.stroke();
+    ctx.fillStyle = "#1C6B51";
+    drawRoundedRect(ctx, 60, 54, 960, 16, 8);
     ctx.fill();
 
+    ctx.textAlign = "left";
     ctx.fillStyle = "#123B2D";
-    ctx.font = "700 54px Arial, sans-serif";
-    ctx.fillText("Eu! Personal!", 132, 180);
+    ctx.font = "700 38px Arial, sans-serif";
+    ctx.fillText("Eu! Personal!", 116, 142);
     ctx.fillStyle = "#1C6B51";
-    ctx.font = "600 30px Arial, sans-serif";
-    ctx.fillText(`RESUMO DO MÊS · ${mesLabel.toLocaleUpperCase("pt-BR")}`, 132, 246);
+    ctx.font = "600 24px Arial, sans-serif";
+    ctx.fillText("RESUMO DO MÊS", 116, 204);
+    ctx.fillStyle = "#4B6158";
+    ctx.font = "500 28px Arial, sans-serif";
+    ctx.fillText(mesLabel, 116, 250);
     ctx.fillStyle = "#10241D";
-    ctx.font = "700 52px Arial, sans-serif";
-    ctx.fillText(aluno.nome.slice(0, 28), 132, 354);
+    ctx.font = "700 50px Arial, sans-serif";
+    ctx.fillText(aluno.nome, 116, 348, 840);
+
+    const statCards = [
+      { x: 116, bg: "#E8F3EE", label: "AULAS REALIZADAS", value: String(resumo.realizadas) },
+      { x: 556, bg: "#FDF3E3", label: "REPOSIÇÕES GERADAS", value: String(resumo.faltasComCredito) },
+    ];
+    for (const stat of statCards) {
+      ctx.fillStyle = stat.bg;
+      drawRoundedRect(ctx, stat.x, 402, 408, 226, 28);
+      ctx.fill();
+      ctx.fillStyle = "#4B6158";
+      ctx.font = "600 23px Arial, sans-serif";
+      ctx.fillText(stat.label, stat.x + 30, 452, 348);
+      ctx.fillStyle = "#123B2D";
+      ctx.font = "700 92px Arial, sans-serif";
+      ctx.fillText(stat.value, stat.x + 30, 562);
+    }
 
     const rows = [
-      ["Aulas realizadas", String(resumo.realizadas)],
       ["Faltas cobradas", String(resumo.faltasCobradas)],
-      ["Reposições geradas", String(resumo.faltasComCredito)],
       ["Créditos disponíveis", `${aluno.creditosReposicao} ${aluno.creditosReposicao === 1 ? "aula" : "aulas"}`],
       ["Status financeiro", statusFinanceiroLabel],
     ];
-    let y = 475;
+    let y = 682;
     for (const [label, value] of rows) {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 124, y, 832, 112, 24);
-      ctx.fill();
+      ctx.strokeStyle = "#E4ECE7";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(116, y + 76);
+      ctx.lineTo(964, y + 76);
+      ctx.stroke();
       ctx.fillStyle = "#4B6158";
-      ctx.font = "500 30px Arial, sans-serif";
-      ctx.fillText(label, 160, y + 68);
+      ctx.font = "500 28px Arial, sans-serif";
+      ctx.fillText(label, 116, y + 48);
       ctx.fillStyle = "#123B2D";
-      ctx.font = "700 32px Arial, sans-serif";
+      ctx.font = "700 28px Arial, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(value.slice(0, 24), 916, y + 68);
+      ctx.fillText(value, 964, y + 48, 470);
       ctx.textAlign = "left";
-      y += 132;
+      y += 112;
     }
-    ctx.fillStyle = "#4B6158";
-    ctx.font = "500 26px Arial, sans-serif";
-    ctx.fillText("Obrigado por treinar comigo!", 132, 1195);
+    ctx.fillStyle = "#7A8F86";
+    ctx.font = "500 24px Arial, sans-serif";
+    ctx.fillText("Obrigado por treinar comigo!", 116, 1185);
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
