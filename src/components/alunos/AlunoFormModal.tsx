@@ -31,6 +31,7 @@ import {
   getAulas,
   getBloqueios,
   getConfiguracoes,
+  getPagamentos,
   saveAluno,
   saveAulas,
 } from "@/services/database";
@@ -44,6 +45,7 @@ import {
   formatCurrencyInput,
   formatWeekdayShort,
   formatWhatsappMask,
+  getCompetenciaAtual,
   getDiaSemanaKey,
   getJornadaDoDia,
   getWeekDays,
@@ -53,6 +55,7 @@ import {
   stripNonDigits,
   toDateKey,
 } from "@/lib/format";
+import { getCompetenciaFromIso } from "@/services/finance";
 import { Badge, Button, CurrencyInput, Modal } from "@/components/ui";
 import { LocaisModal } from "@/components/locais/LocaisModal";
 import { AlunoAvatar } from "./AlunoAvatar";
@@ -413,6 +416,12 @@ export function AlunoFormModal({
     useState<FormaPagamento>("pix");
   const [regraCancelamentoHoras, setRegraCancelamentoHoras] = useState("4");
   const [status, setStatus] = useState<StatusAluno>("ativo");
+  const [inativacaoConfirmOpen, setInativacaoConfirmOpen] = useState(false);
+  const [checkingInativacao, setCheckingInativacao] = useState(false);
+  const [aulasFuturasAluno, setAulasFuturasAluno] = useState<Aula[]>([]);
+  const [liberarAulasFuturas, setLiberarAulasFuturas] = useState(false);
+  const [creditoDevolucaoDraft, setCreditoDevolucaoDraft] = useState("");
+  const [creditoDevolucaoEstimado, setCreditoDevolucaoEstimado] = useState(0);
   const [observacoesGerais, setObservacoesGerais] = useState("");
 
   // Sugestão inteligente de horários (apenas para novo aluno)
@@ -469,6 +478,10 @@ export function AlunoFormModal({
     setHorarioDiferentePorDia(false);
     setManualHoraGlobal("07:00");
     setAgendar4Semanas(true);
+    setInativacaoConfirmOpen(false);
+    setCheckingInativacao(false);
+    setAulasFuturasAluno([]);
+    setLiberarAulasFuturas(false);
 
     if (!aluno) {
       Promise.all([
@@ -495,6 +508,8 @@ export function AlunoFormModal({
       setFormaPagamentoPadrao(aluno.formaPagamentoPadrao ?? "pix");
       setRegraCancelamentoHoras(String(aluno.regraCancelamentoHoras));
       setStatus(aluno.status);
+      setCreditoDevolucaoDraft(formatCurrencyInput(aluno.creditoDevolucaoValor ?? 0));
+      setCreditoDevolucaoEstimado(aluno.creditoDevolucaoValor ?? 0);
       setObservacoesGerais(aluno.observacoesGerais ?? "");
     } else {
       setNome("");
@@ -508,10 +523,70 @@ export function AlunoFormModal({
       setFormaPagamentoPadrao("pix");
       setRegraCancelamentoHoras("4");
       setStatus("ativo");
+      setCreditoDevolucaoDraft("");
+      setCreditoDevolucaoEstimado(0);
+      setLiberarAulasFuturas(false);
       setObservacoesGerais("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, aluno?.id]);
+
+  async function handleStatusChange(novoStatus: StatusAluno) {
+    if (novoStatus === "ativo") {
+      setStatus("ativo");
+      setInativacaoConfirmOpen(false);
+      setLiberarAulasFuturas(false);
+      return;
+    }
+    if (!aluno || aluno.status !== "ativo") {
+      setStatus("inativo");
+      return;
+    }
+
+    setCheckingInativacao(true);
+    setError("");
+    try {
+      const agora = Date.now();
+      const competencia = getCompetenciaAtual();
+      const [todasAulas, pagamentos] = await Promise.all([
+        getAulas(),
+        getPagamentos(competencia),
+      ]);
+      const futuras = todasAulas.filter(
+        (aula) =>
+          aula.alunoId === aluno.id &&
+          aula.status === "agendada" &&
+          new Date(aula.dataHoraInicio).getTime() > agora
+      );
+      const pagtoPago = pagamentos.find(
+        (pagamento) => pagamento.alunoId === aluno.id && pagamento.status === "pago"
+      );
+      const aulasDoCiclo = todasAulas.filter(
+        (aula) =>
+          aula.alunoId === aluno.id &&
+          getCompetenciaFromIso(aula.dataHoraInicio) === competencia
+      );
+      const restantesNoCiclo = futuras.filter(
+        (aula) => getCompetenciaFromIso(aula.dataHoraInicio) === competencia
+      ).length;
+      const totalAulasPlano = aluno.aulasNoPacote ?? aulasDoCiclo.length;
+      const estimado =
+        pagtoPago && totalAulasPlano > 0
+          ? Math.round((pagtoPago.valor / totalAulasPlano) * restantesNoCiclo * 100) / 100
+          : 0;
+
+      setAulasFuturasAluno(futuras);
+      setLiberarAulasFuturas(false);
+      setCreditoDevolucaoEstimado(estimado);
+      setCreditoDevolucaoDraft(formatCurrencyInput(estimado) || "0,00");
+      setStatus("inativo");
+      setInativacaoConfirmOpen(futuras.length > 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível verificar as aulas futuras.");
+    } finally {
+      setCheckingInativacao(false);
+    }
+  }
 
   // Se o localPadraoId ainda estiver vazio quando locais carregar, seleciona o primeiro
   useEffect(() => {
@@ -767,6 +842,11 @@ export function AlunoFormModal({
   async function submitAluno(ignorarConflito = false) {
     setError("");
 
+    if (checkingInativacao) {
+      setError("Aguarde a verificação das aulas futuras antes de salvar.");
+      return;
+    }
+
     if (!ignorarConflito && temConflitoBloqueante) {
       scheduleSectionRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -800,6 +880,14 @@ export function AlunoFormModal({
     const parsedDia = Math.min(31, Math.max(1, parseInt(diaVencimento, 10) || 10));
     const parsedRegra = Math.max(0, parseInt(regraCancelamentoHoras, 10) || 4);
     const parsedPacote = Math.max(1, parseInt(aulasNoPacote, 10) || 10);
+    const creditoDevolucaoFinal =
+      status === "inativo"
+        ? parseCurrencyInput(creditoDevolucaoDraft)
+        : aluno?.creditoDevolucaoValor ?? 0;
+    const novoCreditoPendente =
+      creditoDevolucaoFinal > 0 &&
+      (aluno?.status === "ativo" ||
+        creditoDevolucaoFinal !== (aluno?.creditoDevolucaoValor ?? 0));
 
     const payload: Aluno = {
       id: aluno?.id ?? `alu-${Date.now()}`,
@@ -816,10 +904,20 @@ export function AlunoFormModal({
       creditosReposicao: aluno?.creditosReposicao ?? 0,
       status,
       observacoesGerais: observacoesGerais.trim() || undefined,
+      creditoDevolucaoValor: creditoDevolucaoFinal,
+      creditoDevolucaoDevolvidoEm: novoCreditoPendente
+        ? undefined
+        : aluno?.creditoDevolucaoDevolvidoEm,
     };
 
     try {
       const saved = await saveAluno(payload);
+
+      if (status === "inativo" && liberarAulasFuturas && aulasFuturasAluno.length > 0) {
+        await saveAulas(
+          aulasFuturasAluno.map((aula) => ({ ...aula, status: "cancelada_personal" }))
+        );
+      }
 
       // Se for novo aluno, tiver horários escolhidos e o switch de agendar 4 semanas estiver ativo
       if (!aluno && slotsSelecionados.length > 0 && agendar4Semanas) {
@@ -1523,7 +1621,8 @@ export function AlunoFormModal({
                   <button
                     key={st}
                     type="button"
-                    onClick={() => setStatus(st)}
+                    onClick={() => void handleStatusChange(st)}
+                    disabled={checkingInativacao}
                     className={[
                       "rounded-xl py-2.5 text-xs font-semibold transition-colors capitalize",
                       active
@@ -1538,6 +1637,24 @@ export function AlunoFormModal({
                 );
               })}
             </div>
+            {checkingInativacao && (
+              <p className="text-[11px] text-ink-muted">Verificando aulas futuras e o pagamento do ciclo...</p>
+            )}
+            {status === "inativo" && (
+                <div className="rounded-xl border border-sand-border bg-sand-warm p-3 space-y-2">
+                  <p className="text-xs font-semibold text-amber-dark">
+                    Estimativa de crédito a devolver: R$ {formatCurrencyInput(creditoDevolucaoEstimado) || "0,00"}
+                  </p>
+                  <label className="block text-[11px] font-medium text-ink-secondary">
+                    Ajuste o valor final antes de salvar (ou deixe 0,00)
+                  </label>
+                  <CurrencyInput
+                    value={creditoDevolucaoDraft}
+                    onChange={setCreditoDevolucaoDraft}
+                    aria-label="Valor do crédito a devolver"
+                  />
+                </div>
+              )}
           </div>
 
           {temConflitoBloqueante ? (
@@ -1565,6 +1682,7 @@ export function AlunoFormModal({
               <button
                 type="button"
                 onClick={() => void submitAluno(true)}
+                disabled={checkingInativacao}
                 className="w-full py-1.5 text-center text-xs font-semibold text-red-700 hover:text-red-800 hover:underline transition-colors"
               >
                 Salvar mesmo assim (treino em dupla/grupo)
@@ -1580,6 +1698,7 @@ export function AlunoFormModal({
                 variant="primary"
                 size="md"
                 fullWidth
+                disabled={checkingInativacao}
                 className="bg-emerald-brand hover:bg-emerald-hover"
               >
                 {aluno
@@ -1591,6 +1710,61 @@ export function AlunoFormModal({
             </div>
           )}
         </form>
+      </Modal>
+
+      <Modal
+        open={inativacaoConfirmOpen}
+        onClose={() => {
+          setInativacaoConfirmOpen(false);
+          setStatus("ativo");
+        }}
+        title="Aluno com aulas futuras"
+        subtitle={`${aulasFuturasAluno.length} ${aulasFuturasAluno.length === 1 ? "aula agendada" : "aulas agendadas"}`}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink-secondary">
+            Ao inativar, deseja liberar esses horários na agenda ou manter as aulas agendadas?
+          </p>
+          <div className="rounded-2xl bg-sand-warm p-3 space-y-2">
+            <p className="text-xs font-semibold text-amber-dark">
+              Estimativa de crédito a devolver: R$ {formatCurrencyInput(creditoDevolucaoEstimado) || "0,00"}
+            </p>
+            <label className="block text-[11px] font-medium text-ink-secondary">
+              Você pode ajustar o valor:
+            </label>
+            <CurrencyInput
+              value={creditoDevolucaoDraft}
+              onChange={setCreditoDevolucaoDraft}
+              aria-label="Valor editável do crédito a devolver"
+            />
+            <p className="text-[10px] text-ink-muted">
+              Estimativa proporcional ao pagamento do ciclo atual e às aulas futuras ainda não realizadas.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setLiberarAulasFuturas(true);
+                setInativacaoConfirmOpen(false);
+              }}
+              className="bg-emerald-brand hover:bg-emerald-hover"
+            >
+              Liberar horários
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setLiberarAulasFuturas(false);
+                setInativacaoConfirmOpen(false);
+              }}
+            >
+              Manter aulas
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <LocaisModal

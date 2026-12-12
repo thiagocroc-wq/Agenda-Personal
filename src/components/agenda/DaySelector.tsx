@@ -138,7 +138,7 @@ export function DaySelector({
               aria-current={isSelected ? "date" : undefined}
               aria-label={`${formatWeekdayShort(day)}, dia ${day.getDate()}${count ? `, ${count} aulas` : ""}`}
               className={[
-                "flex min-w-[52px] shrink-0 snap-center flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-150",
+                "flex min-w-[44px] shrink-0 snap-center flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-150",
                 isSelected
                   ? "bg-forest text-white shadow-sm"
                   : isToday

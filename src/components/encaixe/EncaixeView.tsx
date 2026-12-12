@@ -11,6 +11,7 @@ import {
   CalendarPlus,
   Car,
   AlertCircle,
+  X,
 } from "lucide-react";
 import {
   Aluno,
@@ -96,6 +97,7 @@ export function EncaixeView() {
 
   // Estado modo Reposição
   const [selectedVagaId, setSelectedVagaId] = useState<string | null>(null);
+  const [vagasDispensadas, setVagasDispensadas] = useState<string[]>([]);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(
     null
   );
@@ -181,6 +183,7 @@ export function EncaixeView() {
         if (!weekKeys.has(key)) return false;
 
         const startMs = new Date(aula.dataHoraInicio).getTime();
+        if (!Number.isFinite(startMs) || startMs <= Date.now()) return false;
         const endMs = startMs + aula.duracaoMinutos * 60_000;
         const jaPreenchida = ocupadas.some((o) => {
           const oStart = new Date(o.dataHoraInicio).getTime();
@@ -219,15 +222,20 @@ export function EncaixeView() {
       });
   }, [aulas, alunosMap, locaisMap, config]);
 
+  const vagasVisiveis = useMemo(
+    () => vagasDesmarcacao.filter((vaga) => !vagasDispensadas.includes(vaga.id)),
+    [vagasDesmarcacao, vagasDispensadas]
+  );
+
   // Vaga ativa (selecionada ou primeira da lista ou manual)
   const vagaAtiva: VagaAberta | null = useMemo(() => {
     if (manualVaga && selectedVagaId === manualVaga.id) return manualVaga;
     if (selectedVagaId) {
-      const found = vagasDesmarcacao.find((v) => v.id === selectedVagaId);
+      const found = vagasVisiveis.find((v) => v.id === selectedVagaId);
       if (found) return found;
     }
-    return vagasDesmarcacao[0] ?? manualVaga ?? null;
-  }, [vagasDesmarcacao, selectedVagaId, manualVaga]);
+    return vagasVisiveis[0] ?? manualVaga ?? null;
+  }, [vagasVisiveis, selectedVagaId, manualVaga]);
 
   const candidatos: AlunoSugeridoParaVaga[] = useMemo(() => {
     if (!vagaAtiva) return [];
@@ -402,7 +410,7 @@ export function EncaixeView() {
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Reposições
-          {vagasDesmarcacao.length > 0 && (
+          {vagasVisiveis.length > 0 && (
             <span
               className={[
                 "ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none",
@@ -411,7 +419,7 @@ export function EncaixeView() {
                   : "bg-sand-warm text-amber-brand",
               ].join(" ")}
             >
-              {vagasDesmarcacao.length}
+              {vagasVisiveis.length}
             </span>
           )}
         </button>
@@ -505,7 +513,7 @@ export function EncaixeView() {
               </Card>
             )}
 
-            {vagasDesmarcacao.length === 0 && !manualVaga ? (
+            {vagasVisiveis.length === 0 && !manualVaga ? (
               <Card variant="default" padding="lg" className="text-center space-y-3">
                 <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-mint-soft text-emerald-brand">
                   <CheckCircle2 className="h-5 w-5" />
@@ -532,44 +540,58 @@ export function EncaixeView() {
             ) : (
               <div className="space-y-2">
                 {[
-                  ...vagasDesmarcacao,
+                  ...vagasVisiveis,
                   ...(manualVaga ? [manualVaga] : []),
                 ].map((vaga) => {
                   const isSelected = vagaAtiva?.id === vaga.id;
                   return (
-                    <button
-                      key={vaga.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedVagaId(vaga.id);
-                        setSelectedCandidateId(null);
-                      }}
-                      className={[
-                        "w-full rounded-2xl p-4 text-left transition-all border",
-                        isSelected
-                          ? "bg-sand-warm border-amber-brand shadow-card"
-                          : "bg-sand-warm/70 border-sand-border/80 hover:bg-sand-warm",
-                      ].join(" ")}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-surface/90 text-amber-brand">
-                            <AlertCircle className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-ink-primary leading-snug">
-                              {vaga.titulo}
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-amber-dark capitalize tabular-nums">
-                              {vaga.subtitulo}
-                            </p>
+                    <div key={vaga.id} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVagaId(vaga.id);
+                          setSelectedCandidateId(null);
+                        }}
+                        className={[
+                          "w-full rounded-2xl border p-4 pr-12 text-left transition-all",
+                          isSelected
+                            ? "bg-sand-warm border-amber-brand shadow-card"
+                            : "bg-sand-warm/70 border-sand-border/80 hover:bg-sand-warm",
+                        ].join(" ")}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-surface/90 text-amber-brand">
+                              <AlertCircle className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold leading-snug text-ink-primary">
+                                {vaga.titulo}
+                              </p>
+                              <p className="mt-0.5 text-xs font-medium capitalize tabular-nums text-amber-dark">
+                                {vaga.subtitulo}
+                              </p>
+                            </div>
                           </div>
+                          {isSelected && <Badge variant="forest">Selecionada</Badge>}
                         </div>
-                        {isSelected && (
-                          <Badge variant="forest">Selecionada</Badge>
-                        )}
-                      </div>
-                    </button>
+                      </button>
+                      {vaga.origem === "desmarcacao" && (
+                        <button
+                          type="button"
+                          aria-label={`Dispensar vaga: ${vaga.titulo}`}
+                          title="Dispensar esta sugestão"
+                          onClick={() => {
+                            setVagasDispensadas((atual) => [...atual, vaga.id]);
+                            if (selectedVagaId === vaga.id) setSelectedVagaId(null);
+                            setSelectedCandidateId(null);
+                          }}
+                          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-ink-muted shadow-sm transition-colors hover:bg-white hover:text-ink-primary"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>

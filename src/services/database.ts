@@ -625,6 +625,8 @@ function mapAlunoFromRow(r: any): Aluno {
     status: r.status,
     observacoesGerais: r.observacoes_gerais ?? undefined,
     tokenPublico: r.token_publico ?? undefined,
+    creditoDevolucaoValor: Number(r.credito_devolucao_valor ?? 0),
+    creditoDevolucaoDevolvidoEm: r.credito_devolucao_devolvido_em ?? undefined,
   };
 }
 
@@ -646,6 +648,8 @@ function mapAlunoToRow(a: Aluno, userId: string) {
     status: a.status,
     observacoes_gerais: a.observacoesGerais ?? null,
     token_publico: a.tokenPublico || generateUuidV4(),
+    credito_devolucao_valor: a.creditoDevolucaoValor ?? 0,
+    credito_devolucao_devolvido_em: a.creditoDevolucaoDevolvidoEm ?? null,
   };
 }
 
@@ -1048,6 +1052,36 @@ export async function ajustarCreditosReposicao(
       ...aluno,
       creditosReposicao: Math.max(0, aluno.creditosReposicao + delta),
     };
+    return updated;
+  });
+  if (updated) writeLocalState({ ...state, alunos });
+  return updated;
+}
+
+export async function marcarCreditoDevolvido(
+  alunoId: string
+): Promise<Aluno | null> {
+  const devolvidoEm = new Date().toISOString();
+  if (isSupabaseConfigured && supabase) {
+    const userId = await getActiveUserId();
+    if (!userId) throw new Error("Faça login para registrar a devolução.");
+    const { data, error } = await supabase
+      .from("alunos")
+      .update({ credito_devolucao_devolvido_em: devolvidoEm })
+      .eq("id", alunoId)
+      .eq("user_id", userId)
+      .select()
+      .single();
+    if (error) throw new Error(`Erro ao registrar a devolução: ${error.message}`);
+    notifyDbUpdated();
+    return data ? mapAlunoFromRow(data) : null;
+  }
+
+  const state = readLocalState();
+  let updated: Aluno | null = null;
+  const alunos = state.alunos.map((aluno) => {
+    if (aluno.id !== alunoId) return aluno;
+    updated = { ...aluno, creditoDevolucaoDevolvidoEm: devolvidoEm };
     return updated;
   });
   if (updated) writeLocalState({ ...state, alunos });

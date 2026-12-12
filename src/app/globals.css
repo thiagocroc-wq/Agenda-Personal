@@ -67,6 +67,12 @@ html[data-theme="fitness"] .app-hero-card [class*="bg-white/"] {
   border: 1px solid #e7ebef;
 }
 
+html[data-theme="fitness"] .modal-backdrop {
+  background-color: rgb(245 247 250 / 82%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;

@@ -191,8 +191,8 @@ export function AgendaView() {
   const weekDays = useMemo(
     () => {
       const centerDay = dateKeyToDate(selectedDateKey);
-      return Array.from({ length: 7 }, (_, index) =>
-        addDays(centerDay, index - 3)
+      return Array.from({ length: 21 }, (_, index) =>
+        addDays(centerDay, index - 10)
       );
     },
     [selectedDateKey]
@@ -1000,7 +1000,7 @@ export function AgendaView() {
           selectedDateKey={selectedDateKey}
           config={config}
           onSelectDate={(key) => {
-          setSelectedDateKey(key); 
+            setSelectedDateKey(key);
           }}
           onOpenDayTimeline={(key) => {
             setSelectedDateKey(key);

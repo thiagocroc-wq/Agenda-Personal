@@ -31,11 +31,11 @@ export function Modal({ open, onClose, title, subtitle, children }: ModalProps) 
       aria-labelledby="modal-title"
     >
       <div
-        className="fixed inset-0 bg-forest/35 backdrop-blur-[2px] transition-opacity"
+        className="modal-backdrop fixed inset-0 bg-forest/35 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
       />
 
-      <div className="relative z-10 w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-surface p-6 shadow-2xl animate-slide-up max-h-[88vh] overflow-y-auto">
+      <div data-modal-scroll-container className="relative z-10 w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-surface p-6 shadow-2xl animate-slide-up max-h-[88vh] overflow-y-auto">
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-canvas sm:hidden" />
 
         <div className="flex items-start justify-between gap-4 mb-5">

@@ -41,6 +41,7 @@ import {
   getAlunos,
   getAulas,
   getConfiguracoes,
+  marcarCreditoDevolvido,
   registrarCheckin,
   saveAula,
 } from "@/services/database";
@@ -128,8 +129,10 @@ export function AlunoDetailModal({
   const [mensagemModo, setMensagemModo] =
     useState<ModoMensagemFinanceiro | null>(null);
   const [financeFeedback, setFinanceFeedback] = useState<string | null>(null);
+  const [marcandoDevolucao, setMarcandoDevolucao] = useState(false);
   const [linkMenuOpen, setLinkMenuOpen] = useState(false);
   const [whatsappMenuOpen, setWhatsappMenuOpen] = useState(false);
+  const whatsappMenuRef = useRef<HTMLDivElement | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [notaDraft, setNotaDraft] = useState("");
   const [notaSaved, setNotaSaved] = useState(false);
@@ -148,6 +151,29 @@ export function AlunoDetailModal({
   const [fallbackAlunos, setFallbackAlunos] = useState<Aluno[]>([]);
   const [fallbackConfig, setFallbackConfig] =
     useState<ConfiguracoesPersonal | null>(null);
+
+  useEffect(() => {
+    if (!open || !whatsappMenuOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const menu = whatsappMenuRef.current;
+      const scrollContainer = menu?.closest<HTMLElement>(
+        "[data-modal-scroll-container]"
+      );
+      if (!menu || !scrollContainer) return;
+
+      const menuRect = menu.getBoundingClientRect();
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const bottomOverflow = menuRect.bottom - (containerRect.bottom - 20);
+      const topOverflow = menuRect.top - (containerRect.top + 20);
+      const scrollAmount =
+        bottomOverflow > 0 ? bottomOverflow : topOverflow < 0 ? topOverflow : 0;
+
+      if (scrollAmount !== 0) {
+        scrollContainer.scrollBy({ top: scrollAmount, behavior: "smooth" });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, whatsappMenuOpen]);
 
   useEffect(() => {
     if (!open || !rescheduleMode) return;
@@ -307,6 +333,23 @@ export function AlunoDetailModal({
       setActionError(
         err instanceof Error ? err.message : "Erro ao salvar observação."
       );
+    }
+  }
+
+  async function handleMarcarCreditoDevolvido() {
+    if (!aluno || marcandoDevolucao) return;
+    setActionError(null);
+    setMarcandoDevolucao(true);
+    try {
+      await marcarCreditoDevolvido(aluno.id);
+      setFinanceFeedback("Devolução registrada.");
+      setTimeout(() => setFinanceFeedback(null), 2600);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Erro ao registrar a devolução."
+      );
+    } finally {
+      setMarcandoDevolucao(false);
     }
   }
 
@@ -694,6 +737,38 @@ export function AlunoDetailModal({
           )}
         </div>
 
+        {aluno.status === "inativo" && (aluno.creditoDevolucaoValor ?? 0) > 0 && (
+          <div className="rounded-2xl border border-sand-border bg-[#FDF3E3] px-4 py-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-amber-dark">
+                  {aluno.creditoDevolucaoDevolvidoEm ? "Crédito devolvido" : "Crédito a devolver"}
+                </p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-ink-primary">
+                  {formatCurrency(aluno.creditoDevolucaoValor ?? 0)}
+                </p>
+                {aluno.creditoDevolucaoDevolvidoEm && (
+                  <p className="mt-0.5 text-[11px] text-ink-secondary">
+                    Devolvido em {new Date(aluno.creditoDevolucaoDevolvidoEm).toLocaleDateString("pt-BR")}
+                  </p>
+                )}
+              </div>
+              {!aluno.creditoDevolucaoDevolvidoEm && (
+                <Button
+                  variant="warm"
+                  size="sm"
+                  onClick={() => void handleMarcarCreditoDevolvido()}
+                  disabled={marcandoDevolucao}
+                  leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                  className="w-full shrink-0 sm:w-auto"
+                >
+                  {marcandoDevolucao ? "Salvando..." : "Marcar como devolvido"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Próximas aulas</h4>
@@ -1032,7 +1107,7 @@ export function AlunoDetailModal({
           </div>
 
           {whatsappMenuOpen && (
-            <div className="space-y-1.5 rounded-2xl border border-mint-border bg-mint-soft/65 p-2.5">
+            <div ref={whatsappMenuRef} className="scroll-mb-4 space-y-1.5 rounded-2xl border border-mint-border bg-mint-soft/65 p-2.5">
               {proximasAulas[0] && (
                 <a
                   href={buildWhatsappUrl(aluno.whatsapp, `Oi ${aluno.nome.split(" ")[0]}! Confirmando nossa próxima aula em ${formatShortDate(proximasAulas[0].dataHoraInicio)}, às ${formatTime(proximasAulas[0].dataHoraInicio)}${locaisMap.get(proximasAulas[0].localId)?.nome ? ` na ${locaisMap.get(proximasAulas[0].localId)?.nome}` : ""}. Até lá!`)}

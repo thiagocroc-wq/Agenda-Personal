@@ -29,6 +29,8 @@ export interface Aluno {
   status: StatusAluno;
   observacoesGerais?: string;
   tokenPublico?: string;
+  creditoDevolucaoValor?: number;
+  creditoDevolucaoDevolvidoEm?: string;
 }
 
 export type StatusAula =

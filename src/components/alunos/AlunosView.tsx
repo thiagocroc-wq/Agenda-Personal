@@ -10,6 +10,7 @@ import {
   getPagamentos,
 } from "@/services/database";
 import {
+  formatCurrency,
   formatPlanoResumo,
   getCompetenciaAtual,
   toDateKey,
@@ -24,7 +25,7 @@ import { AlunoAvatar } from "./AlunoAvatar";
 import { AlunoFormModal } from "./AlunoFormModal";
 import { useAlunoProfile } from "./AlunoProfileProvider";
 
-type FiltroAluno = "todos" | "ativos" | "reposicao" | "inativos";
+type FiltroAluno = "todos" | "ativos" | "reposicao" | "inativos" | "estorno";
 
 const FILTROS: { id: FiltroAluno; label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -77,6 +78,22 @@ export function AlunosView() {
     [pagamentos]
   );
 
+  const alunosComCreditoPendente = alunos.filter(
+    (aluno) =>
+      (aluno.creditoDevolucaoValor ?? 0) > 0 &&
+      !aluno.creditoDevolucaoDevolvidoEm
+  );
+  const filtrosVisiveis =
+    alunosComCreditoPendente.length > 0
+      ? [...FILTROS, { id: "estorno" as const, label: `Crédito a devolver (${alunosComCreditoPendente.length})` }]
+      : FILTROS;
+
+  useEffect(() => {
+    if (filtro === "estorno" && alunosComCreditoPendente.length === 0) {
+      setFiltro("todos");
+    }
+  }, [filtro, alunosComCreditoPendente.length]);
+
   const alunosFiltrados = useMemo(() => {
     const query = busca.trim().toLowerCase();
 
@@ -85,6 +102,10 @@ export function AlunosView() {
         if (filtro === "ativos" && aluno.status !== "ativo") return false;
         if (filtro === "inativos" && aluno.status !== "inativo") return false;
         if (filtro === "reposicao" && aluno.creditosReposicao <= 0) return false;
+        if (
+          filtro === "estorno" &&
+          !((aluno.creditoDevolucaoValor ?? 0) > 0 && !aluno.creditoDevolucaoDevolvidoEm)
+        ) return false;
 
         if (query) {
           const localNome =
@@ -143,7 +164,7 @@ export function AlunosView() {
 
       {/* Filtros rápidos em pílula */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        {FILTROS.map((item) => {
+        {filtrosVisiveis.map((item) => {
           const active = filtro === item.id;
           return (
             <button
@@ -292,6 +313,12 @@ export function AlunosView() {
                           : "reposições"}
                       </Badge>
                     )}
+                    {(aluno.creditoDevolucaoValor ?? 0) > 0 &&
+                      !aluno.creditoDevolucaoDevolvidoEm && (
+                        <Badge variant="warning">
+                          Devolver {formatCurrency(aluno.creditoDevolucaoValor ?? 0)}
+                        </Badge>
+                      )}
                   </div>
                 </div>
               </Card>
