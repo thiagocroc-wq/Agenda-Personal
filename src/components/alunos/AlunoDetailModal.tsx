@@ -129,6 +129,7 @@ export function AlunoDetailModal({
     useState<ModoMensagemFinanceiro | null>(null);
   const [financeFeedback, setFinanceFeedback] = useState<string | null>(null);
   const [linkMenuOpen, setLinkMenuOpen] = useState(false);
+  const [whatsappMenuOpen, setWhatsappMenuOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [notaDraft, setNotaDraft] = useState("");
   const [notaSaved, setNotaSaved] = useState(false);
@@ -209,6 +210,7 @@ export function AlunoDetailModal({
     setNotaDraft(aluno.observacoesGerais ?? "");
     setNotaSaved(false);
     setLinkMenuOpen(false);
+    setWhatsappMenuOpen(false);
     setLinkCopied(false);
     setPhotoFeedback(null);
     setActionError(null);
@@ -222,7 +224,14 @@ export function AlunoDetailModal({
 
   if (!aluno) return null;
 
+  const agoraMs = Date.now();
+  const proximasAulas = [...aulasAluno]
+    .filter((aula) => aula.status === "agendada" && new Date(aula.dataHoraInicio).getTime() >= agoraMs)
+    .sort((a, b) => new Date(a.dataHoraInicio).getTime() - new Date(b.dataHoraInicio).getTime())
+    .slice(0, 5);
+
   const ultimasAulas = [...aulasAluno]
+    .filter((aula) => aula.status !== "agendada" || new Date(aula.dataHoraInicio).getTime() < agoraMs)
     .sort(
       (a, b) =>
         new Date(b.dataHoraInicio).getTime() -
@@ -676,6 +685,29 @@ export function AlunoDetailModal({
           )}
         </div>
 
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Próximas aulas</h4>
+            <span className="text-xs text-ink-muted tabular-nums">{proximasAulas.length} agendadas</span>
+          </div>
+          {proximasAulas.length === 0 ? (
+            <div className="rounded-2xl bg-canvas p-3.5 text-center text-xs text-ink-secondary">Nenhuma próxima aula agendada.</div>
+          ) : (
+            <div className="space-y-1.5">
+              {proximasAulas.map((aula) => (
+                <div key={aula.id} className="flex items-center justify-between gap-2 rounded-xl border border-mint-border bg-mint-soft/60 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-forest tabular-nums">{formatShortDate(aula.dataHoraInicio)} · {formatTime(aula.dataHoraInicio)}</p>
+                    <p className="truncate text-[11px] text-ink-secondary">{locaisMap.get(aula.localId)?.nome ?? "Local não definido"}</p>
+                    {aula.reagendada && aula.dataHoraOriginal && <p className="text-[10px] font-semibold text-amber-dark">Original: {formatShortDate(aula.dataHoraOriginal)} · {formatTime(aula.dataHoraOriginal)}</p>}
+                  </div>
+                  {aula.reagendada && <Badge variant="warning">Reagendada</Badge>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Histórico das últimas aulas */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -683,7 +715,7 @@ export function AlunoDetailModal({
               Últimas aulas
             </h4>
             <span className="text-xs text-ink-muted tabular-nums">
-              {aulasAluno.length} registradas
+              {ultimasAulas.length} registradas
             </span>
           </div>
 
@@ -980,19 +1012,40 @@ export function AlunoDetailModal({
             >
               Editar aluno
             </Button>
-            <a
-              href={buildWhatsappUrl(
-                aluno.whatsapp,
-                `Olá ${aluno.nome.split(" ")[0]}, tudo bem?`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => setWhatsappMenuOpen((aberto) => !aberto)}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-hover"
             >
               <MessageCircle className="h-4 w-4" />
               WhatsApp
-            </a>
+            </button>
           </div>
+
+          {whatsappMenuOpen && (
+            <div className="space-y-1.5 rounded-2xl border border-mint-border bg-mint-soft/65 p-2.5">
+              {proximasAulas[0] && (
+                <a
+                  href={buildWhatsappUrl(aluno.whatsapp, `Oi ${aluno.nome.split(" ")[0]}! Confirmando nossa próxima aula em ${formatShortDate(proximasAulas[0].dataHoraInicio)}, às ${formatTime(proximasAulas[0].dataHoraInicio)}${locaisMap.get(proximasAulas[0].localId)?.nome ? ` na ${locaisMap.get(proximasAulas[0].localId)?.nome}` : ""}. Até lá!`)}
+                  target="_blank" rel="noopener noreferrer"
+                  className="block rounded-xl bg-white px-3 py-2 text-xs font-semibold text-forest"
+                >Confirmar próxima aula</a>
+              )}
+              {podeLembrarAtual && (
+                <button type="button" onClick={() => { setWhatsappMenuOpen(false); setMensagemModo("lembrar"); }} className="block w-full rounded-xl bg-white px-3 py-2 text-left text-xs font-semibold text-emerald-brand">
+                  Lembrar vencimento · {diasRestantesAtual === 0 ? "vence hoje" : `em ${diasRestantesAtual} dia(s)`}
+                </button>
+              )}
+              {isEmAtrasoAtual && (
+                <button type="button" onClick={() => { setWhatsappMenuOpen(false); setMensagemModo("cobrar"); }} className="block w-full rounded-xl bg-white px-3 py-2 text-left text-xs font-semibold text-red-700">
+                  Cobrar parcela em atraso
+                </button>
+              )}
+              <a href={buildWhatsappUrl(aluno.whatsapp)} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-white px-3 py-2 text-xs font-semibold text-ink-secondary">
+                Escrever mensagem livre
+              </a>
+            </div>
+          )}
         </div>
       </div>
 

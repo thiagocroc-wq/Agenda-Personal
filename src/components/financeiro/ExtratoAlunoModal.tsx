@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Copy, Check, MessageCircle, FileText } from "lucide-react";
+import { Copy, Check, MessageCircle, FileText, Image as ImageIcon } from "lucide-react";
 import { Aluno, Aula, Pagamento } from "@/types";
 import {
   formatCompetenciaLabel,
@@ -9,6 +9,27 @@ import {
 } from "@/services/finance";
 import { buildWhatsappUrl, formatCurrency } from "@/lib/format";
 import { Badge, Button, Card, Modal } from "@/components/ui";
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.arcTo(x + width, y, x + width, y + radius, radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.arcTo(x + width, y + height, x + width - radius, y + height, radius);
+  ctx.lineTo(x + radius, y + height);
+  ctx.arcTo(x, y + height, x, y + height - radius, radius);
+  ctx.lineTo(x, y + radius);
+  ctx.arcTo(x, y, x + radius, y, radius);
+  ctx.closePath();
+}
 
 interface ExtratoAlunoModalProps {
   open: boolean;
@@ -28,6 +49,7 @@ export function ExtratoAlunoModal({
   pagamento,
 }: ExtratoAlunoModalProps) {
   const [copied, setCopied] = useState(false);
+  const [imageFeedback, setImageFeedback] = useState<string | null>(null);
 
   const resumo = useMemo(() => {
     if (!aluno) {
@@ -88,6 +110,90 @@ export function ExtratoAlunoModal({
     } catch {
       setCopied(false);
     }
+  }
+
+  async function handleShareImage() {
+    if (!aluno) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#F1F5F3";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#123B2D";
+    drawRoundedRect(ctx, 56, 56, 968, 1238, 48);
+    ctx.fill();
+    ctx.fillStyle = "#E8F3EE";
+    drawRoundedRect(ctx, 88, 88, 904, 1174, 34);
+    ctx.fill();
+
+    ctx.fillStyle = "#123B2D";
+    ctx.font = "700 54px Arial, sans-serif";
+    ctx.fillText("Eu! Personal!", 132, 180);
+    ctx.fillStyle = "#1C6B51";
+    ctx.font = "600 30px Arial, sans-serif";
+    ctx.fillText(`RESUMO DO MÊS · ${mesLabel.toLocaleUpperCase("pt-BR")}`, 132, 246);
+    ctx.fillStyle = "#10241D";
+    ctx.font = "700 52px Arial, sans-serif";
+    ctx.fillText(aluno.nome.slice(0, 28), 132, 354);
+
+    const rows = [
+      ["Aulas realizadas", String(resumo.realizadas)],
+      ["Faltas cobradas", String(resumo.faltasCobradas)],
+      ["Reposições geradas", String(resumo.faltasComCredito)],
+      ["Créditos disponíveis", `${aluno.creditosReposicao} ${aluno.creditosReposicao === 1 ? "aula" : "aulas"}`],
+      ["Status financeiro", statusFinanceiroLabel],
+    ];
+    let y = 475;
+    for (const [label, value] of rows) {
+      ctx.fillStyle = "#FFFFFF";
+      drawRoundedRect(ctx, 124, y, 832, 112, 24);
+      ctx.fill();
+      ctx.fillStyle = "#4B6158";
+      ctx.font = "500 30px Arial, sans-serif";
+      ctx.fillText(label, 160, y + 68);
+      ctx.fillStyle = "#123B2D";
+      ctx.font = "700 32px Arial, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(value.slice(0, 24), 916, y + 68);
+      ctx.textAlign = "left";
+      y += 132;
+    }
+    ctx.fillStyle = "#4B6158";
+    ctx.font = "500 26px Arial, sans-serif";
+    ctx.fillText("Obrigado por treinar comigo!", 132, 1195);
+
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) {
+      setImageFeedback("Não foi possível gerar a imagem neste navegador.");
+      return;
+    }
+    const fileName = `resumo-${competenciaMes}-${aluno.nome.trim().replace(/\s+/g, "-").toLowerCase()}.png`;
+    const file = new File([blob], fileName, { type: "image/png" });
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: `Resumo de ${mesLabel}` });
+        setImageFeedback("Imagem pronta para compartilhar.");
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+    setImageFeedback("Imagem baixada. Você pode anexá-la no WhatsApp.");
   }
 
   return (
@@ -185,6 +291,18 @@ export function ExtratoAlunoModal({
             WhatsApp
           </a>
         </div>
+
+        <Button
+          variant="primary"
+          size="md"
+          fullWidth
+          onClick={handleShareImage}
+          leftIcon={<ImageIcon className="h-4 w-4" />}
+          className="bg-forest hover:bg-emerald-brand"
+        >
+          Gerar resumo em imagem
+        </Button>
+        {imageFeedback && <p className="text-center text-xs font-medium text-emerald-brand">{imageFeedback}</p>}
       </div>
     </Modal>
   );
