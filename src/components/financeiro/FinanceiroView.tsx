@@ -358,7 +358,7 @@ export function FinanceiroView() {
       ? formatDataCompletaBr(pag.dataPagamento)
       : formatDataCompletaBr(pag.dataVencimento);
     const formaStr = formatFormaPagamentoLabel(pag.formaPagamento);
-    const msg = `Oi ${primeiroNome}! Confirmando o recebimento de ${formatCurrency(
+    const msg = `Oi, ${primeiroNome}! Confirmando o recebimento de ${formatCurrency(
       pag.valor
     )} via ${formaStr} em ${dataPg}${pag.descricao ? ` (${pag.descricao})` : ""}. Muito obrigado e bons treinos! 💪`;
     window.open(

@@ -778,16 +778,77 @@ export function AlunoDetailModal({
             <div className="rounded-2xl bg-canvas p-3.5 text-center text-xs text-ink-secondary">Nenhuma próxima aula agendada.</div>
           ) : (
             <div className="space-y-1.5">
-              {proximasAulas.map((aula) => (
-                <div key={aula.id} className="flex items-center justify-between gap-2 rounded-xl border border-mint-border bg-mint-soft/60 px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-forest tabular-nums">{formatShortDate(aula.dataHoraInicio)} · {formatTime(aula.dataHoraInicio)}</p>
-                    <p className="truncate text-[11px] text-ink-secondary">{locaisMap.get(aula.localId)?.nome ?? "Local não definido"}</p>
-                    {aula.reagendada && aula.dataHoraOriginal && <p className="text-[10px] font-semibold text-amber-dark">Original: {formatShortDate(aula.dataHoraOriginal)} · {formatTime(aula.dataHoraOriginal)}</p>}
+              {proximasAulas.map((aula) => {
+                const isMenuOpen = activeAulaId === aula.id;
+                return (
+                  <div key={aula.id} className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openAulaActions(aula)}
+                      aria-expanded={isMenuOpen}
+                      className="flex w-full flex-col items-center rounded-xl border border-mint-border bg-mint-soft/60 px-3 py-2.5 text-center transition-colors hover:bg-mint-soft"
+                    >
+                      <span className="text-xs font-semibold text-forest tabular-nums">
+                        {formatShortDate(aula.dataHoraInicio)} · {formatTime(aula.dataHoraInicio)}
+                      </span>
+                      <span className="mt-0.5 max-w-full truncate text-[11px] text-ink-secondary">
+                        {locaisMap.get(aula.localId)?.nome ?? "Local não definido"}
+                      </span>
+                      {aula.reagendada && aula.dataHoraOriginal && (
+                        <span className="mt-0.5 text-[10px] font-semibold text-amber-dark">
+                          Reagendada · Original: {formatShortDate(aula.dataHoraOriginal)} · {formatTime(aula.dataHoraOriginal)}
+                        </span>
+                      )}
+                      <span className="mt-1 text-[10px] font-medium text-emerald-brand">
+                        {isMenuOpen ? "Fechar opções" : "Toque para alterar o status"}
+                      </span>
+                    </button>
+
+                    {isMenuOpen && (
+                      <div className="space-y-2 rounded-xl border border-mint-border/70 bg-surface p-2.5">
+                        {!rescheduleMode ? (
+                          <div className="grid grid-cols-1 gap-1.5">
+                            <button type="button" onClick={() => void handleAulaStatusAction(aula, "realizada")} className="flex items-center gap-2 rounded-lg bg-mint-soft px-2.5 py-2 text-left text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Marcar como realizada
+                            </button>
+                            <button type="button" onClick={() => setRescheduleMode(true)} className="flex items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-left text-xs font-semibold text-ink-primary hover:bg-mint-soft/50">
+                              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-emerald-brand" /> Reagendar data e horário
+                            </button>
+                            <button type="button" onClick={() => void handleAulaStatusAction(aula, "falta_repor", true)} className="flex items-center gap-2 rounded-lg bg-sand-warm px-2.5 py-2 text-left text-xs font-semibold text-amber-dark hover:bg-sand-warm/80">
+                              <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-brand" /> Cancelar com direito à reposição
+                            </button>
+                            <button type="button" onClick={() => void handleAulaStatusAction(aula, "falta_cobrada")} className="flex items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-left text-xs font-semibold text-ink-secondary hover:text-amber-dark">
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-brand" /> Cancelar sem reposição / falta cobrada
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-[11px] font-semibold text-forest">Escolha a nova data e horário:</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input type="date" value={rescheduleDate} onChange={(e) => setRescheduleDate(e.target.value)} className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary" />
+                              <input type="time" value={rescheduleTime} onChange={(e) => setRescheduleTime(e.target.value)} className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold tabular-nums text-ink-primary" />
+                            </div>
+                            {rescheduleConflito.temConflito && (
+                              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-800">
+                                Há conflito de horário com outro compromisso.
+                              </div>
+                            )}
+                            <div className="flex gap-2">
+                              <Button variant="ghost" size="sm" fullWidth onClick={() => setRescheduleMode(false)}>Voltar</Button>
+                              <Button variant="primary" size="sm" fullWidth disabled={rescheduleConflito.temConflito} onClick={() => void handleSaveReschedule(aula)} className={rescheduleConflito.temConflito ? "cursor-not-allowed bg-emerald-brand/50" : "bg-emerald-brand hover:bg-emerald-hover"}>Salvar horário</Button>
+                            </div>
+                            {rescheduleConflito.temConflito && (
+                              <button type="button" onClick={() => void handleSaveReschedule(aula, true)} className="w-full py-1 text-center text-[11px] font-semibold text-red-700 hover:underline">
+                                Reagendar mesmo assim (treino em dupla/grupo)
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {aula.reagendada && <Badge variant="warning">Reagendada</Badge>}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1064,7 +1125,7 @@ export function AlunoDetailModal({
                 <a
                   href={buildWhatsappUrl(
                     aluno.whatsapp,
-                    `Oi ${aluno.nome.split(" ")[0]}! Aqui está o seu link para acompanhar próximas aulas, créditos de reposição e mensalidade: ${getPublicLinkUrl()}`
+                    `Oi, ${aluno.nome.split(" ")[0]}! Aqui está o seu link para acompanhar próximas aulas, créditos de reposição e mensalidade: ${getPublicLinkUrl()}`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1110,7 +1171,7 @@ export function AlunoDetailModal({
             <div ref={whatsappMenuRef} className="scroll-mb-4 space-y-1.5 rounded-2xl border border-mint-border bg-mint-soft/65 p-2.5">
               {proximasAulas[0] && (
                 <a
-                  href={buildWhatsappUrl(aluno.whatsapp, `Oi ${aluno.nome.split(" ")[0]}! Confirmando nossa próxima aula em ${formatShortDate(proximasAulas[0].dataHoraInicio)}, às ${formatTime(proximasAulas[0].dataHoraInicio)}${locaisMap.get(proximasAulas[0].localId)?.nome ? ` na ${locaisMap.get(proximasAulas[0].localId)?.nome}` : ""}. Até lá!`)}
+                  href={buildWhatsappUrl(aluno.whatsapp, `Oi, ${aluno.nome.split(" ")[0]}! Confirmando nossa próxima aula em ${formatShortDate(proximasAulas[0].dataHoraInicio)}, às ${formatTime(proximasAulas[0].dataHoraInicio)}${locaisMap.get(proximasAulas[0].localId)?.nome ? ` na ${locaisMap.get(proximasAulas[0].localId)?.nome}` : ""}. Até lá!`)}
                   target="_blank" rel="noopener noreferrer"
                   className="block rounded-xl bg-white px-3 py-2 text-xs font-semibold text-forest"
                 >Confirmar próxima aula</a>

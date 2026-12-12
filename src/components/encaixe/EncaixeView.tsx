@@ -11,6 +11,7 @@ import {
   CalendarPlus,
   Car,
   AlertCircle,
+  CircleHelp,
   X,
 } from "lucide-react";
 import {
@@ -122,6 +123,7 @@ export function EncaixeView() {
   const [simDuracao, setSimDuracao] = useState(60);
   const [simScheduleSlot, setSimScheduleSlot] =
     useState<SugestaoHorarioEncaixe | null>(null);
+  const [simInfoOpen, setSimInfoOpen] = useState(false);
   const [simAlunoId, setSimAlunoId] = useState("");
   const [simRepetir4, setSimRepetir4] = useState(true);
 
@@ -311,8 +313,8 @@ export function EncaixeView() {
     const temCredito = candidate.aluno.creditosReposicao > 0;
 
     const texto = temCredito
-      ? `Oi ${primeiroNome}, tudo bem? Abriu uma vaga ${diaRelativo} às ${hora} na ${vagaAtiva.localNome}. Quer aproveitar para repor sua aula?`
-      : `Oi ${primeiroNome}, tudo bem? Abriu uma vaga ${diaRelativo} às ${hora} na ${vagaAtiva.localNome}. Gostaria de encaixar um treino extra nesse horário?`;
+      ? `Oi, ${primeiroNome}, tudo bem? Abriu uma vaga ${diaRelativo} às ${hora} na ${vagaAtiva.localNome}. Quer aproveitar para repor sua aula?`
+      : `Oi, ${primeiroNome}, tudo bem? Abriu uma vaga ${diaRelativo} às ${hora} na ${vagaAtiva.localNome}. Gostaria de encaixar um treino extra nesse horário?`;
 
     setMensagemWhatsapp(texto);
     setWhatsappTarget(candidate);
@@ -730,9 +732,25 @@ export function EncaixeView() {
         <div className="space-y-5">
           <Card variant="default" padding="md" className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-secondary">
-                Academia / Local do aluno
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-ink-secondary">
+                  Academia / Local do aluno
+                </label>
+                <button
+                  type="button"
+                  aria-label="Sobre a simulação de encaixe"
+                  aria-expanded={simInfoOpen}
+                  onClick={() => setSimInfoOpen((open) => !open)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-canvas hover:text-ink-secondary"
+                >
+                  <CircleHelp className="h-4 w-4" />
+                </button>
+              </div>
+              {simInfoOpen && (
+                <p role="note" className="rounded-xl border border-line bg-canvas px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
+                  Use esta simulação para encontrar horários para a rotina de um aluno. A academia define o local de referência; a frequência indica quantas aulas por semana; e a duração, o tempo de cada aula. As sugestões só entram na agenda quando você escolhe e confirma um horário.
+                </p>
+              )}
               <select
                 value={simLocalId}
                 onChange={(e) => setSimLocalId(e.target.value)}

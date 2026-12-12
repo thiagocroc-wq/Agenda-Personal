@@ -69,19 +69,19 @@ export function MensagemCobrancaModal({
           id: "lembrar-amigavel",
           titulo: "Amigável / Lembrete leve",
           subtitulo: "Tom próximo e descontraído",
-          texto: `Oi ${primeiroNome}, tudo bem? Passando só para lembrar com carinho que sua mensalidade de ${valorStr} vence ${quando}. Qualquer coisa me avisa por aqui! 💪`,
+          texto: `Oi, ${primeiroNome}, tudo bem? Passando só para lembrar com carinho que sua mensalidade de ${valorStr} vence ${quando}. Qualquer coisa me avisa por aqui! 💪`,
         },
         {
           id: "lembrar-pix",
           titulo: "Lembrete com chave Pix",
           subtitulo: "Já facilita o pagamento na hora",
-          texto: `Oi ${primeiroNome}! Tudo certo? Lembrando que seu pagamento de ${valorStr} vence ${quando}. Já deixo a chave Pix aqui para facilitar:${pixBloco}\nObrigado e bons treinos!`,
+          texto: `Oi, ${primeiroNome}! Tudo certo? Lembrando que seu pagamento de ${valorStr} vence ${quando}. Já deixo a chave Pix aqui para facilitar:${pixBloco}\nObrigado e bons treinos!`,
         },
         {
           id: "lembrar-formal",
           titulo: "Formal",
           subtitulo: "Direto e profissional",
-          texto: `Olá ${primeiroNome}, tudo bem? Informo que o vencimento da sua mensalidade no valor de ${valorStr} está previsto para ${dataStr}.${pixBloco}\nFico à disposição!`,
+          texto: `Olá, ${primeiroNome}, tudo bem? Informo que o vencimento da sua mensalidade no valor de ${valorStr} está previsto para ${dataStr}.${pixBloco}\nFico à disposição!`,
         },
       ];
     }
@@ -96,19 +96,19 @@ export function MensagemCobrancaModal({
         id: "cobrar-amigavel",
         titulo: "Lembrete amigável de atraso",
         subtitulo: "Gentil, sem constrangimento",
-        texto: `Oi ${primeiroNome}, tudo bem? Notei aqui que o pagamento de ${valorStr} (venc. ${dataStr}, há ${atrasoTexto}) ainda ficou em aberto. Caso já tenha feito, pode me mandar o comprovante? Qualquer dúvida estou por aqui!`,
+        texto: `Oi, ${primeiroNome}, tudo bem? Notei aqui que o pagamento de ${valorStr} (venc. ${dataStr}, há ${atrasoTexto}) ainda ficou em aberto. Caso já tenha feito, pode me mandar o comprovante? Qualquer dúvida estou por aqui!`,
       },
       {
         id: "cobrar-pix",
         titulo: "Cobrança objetiva com Pix",
         subtitulo: "Claro e pronto para quitar",
-        texto: `Oi ${primeiroNome}! Passando para atualizar sobre o pagamento de ${valorStr} com vencimento em ${dataStr} (em atraso há ${atrasoTexto}). Segue minha chave Pix para facilitar:${pixBloco}\nAssim que concluir, me avisa por favor!`,
+        texto: `Oi, ${primeiroNome}! Passando para atualizar sobre o pagamento de ${valorStr} com vencimento em ${dataStr} (em atraso há ${atrasoTexto}). Segue minha chave Pix para facilitar:${pixBloco}\nAssim que concluir, me avisa por favor!`,
       },
       {
         id: "cobrar-regularizacao",
         titulo: "Aviso de regularização",
         subtitulo: "Tom firme e cordial",
-        texto: `Olá ${primeiroNome}, tudo bem? Consta em aberto em nosso controle o valor de ${valorStr} referente ao vencimento de ${dataStr} (${atrasoTexto} de atraso). Podemos regularizar hoje para mantermos sua agenda confirmada?${pixBloco}`,
+        texto: `Olá, ${primeiroNome}, tudo bem? Consta em aberto em nosso controle o valor de ${valorStr} referente ao vencimento de ${dataStr} (${atrasoTexto} de atraso). Podemos regularizar hoje para mantermos sua agenda confirmada?${pixBloco}`,
       },
     ];
   }, [pagamento, aluno, config, modo]);

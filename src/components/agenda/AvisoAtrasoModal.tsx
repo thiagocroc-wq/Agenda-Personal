@@ -31,7 +31,7 @@ export function AvisoAtrasoModal({
     if (!open || !alerta) return;
     const primeiroNome = alerta.aula.aluno?.nome.split(" ")[0] ?? "Aluno";
     setMensagem(
-      `Oi ${primeiroNome}, tudo bem? Peguei um trânsito aqui no trajeto e devo me atrasar cerca de ${alerta.atrasoMinutos} minutinhos, chegando por volta das ${alerta.horaPrevistaStr}. Já estou a caminho!`
+      `Oi, ${primeiroNome}, tudo bem? Peguei um trânsito aqui no trajeto e devo me atrasar cerca de ${alerta.atrasoMinutos} minutinhos, chegando por volta das ${alerta.horaPrevistaStr}. Já estou a caminho!`
     );
   }, [open, alerta]);
 

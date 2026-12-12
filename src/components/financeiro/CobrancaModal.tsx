@@ -56,12 +56,12 @@ function gerarMensagem(
     : "Se precisar, me avise que te passo a chave Pix.";
 
   if (tom === "lembrete") {
-    return `Oi ${primeiroNome}, tudo bem? Passando só para lembrar com carinho que o vencimento do seu plano (${valorFmt}) é dia ${vencFmt}. ${pixLinha} Obrigado e bons treinos!`;
+    return `Oi, ${primeiroNome}, tudo bem? Passando só para lembrar com carinho que o vencimento do seu plano (${valorFmt}) é dia ${vencFmt}. ${pixLinha} Obrigado e bons treinos!`;
   }
   if (tom === "amigavel") {
-    return `Oi ${primeiroNome}, tudo certo por aí? Vi aqui que o pagamento de ${valorFmt} (vencimento ${vencFmt}) ainda está em aberto. Quando puder dar uma olhada, segue minha chave para facilitar — ${pixLinha} Qualquer dúvida estou por aqui!`;
+    return `Oi, ${primeiroNome}, tudo certo por aí? Vi aqui que o pagamento de ${valorFmt} (vencimento ${vencFmt}) ainda está em aberto. Quando puder dar uma olhada, segue minha chave para facilitar — ${pixLinha} Qualquer dúvida estou por aqui!`;
   }
-  return `Olá ${primeiroNome}, tudo bem? Referente ao plano de personal (${valorFmt}, vencimento ${vencFmt}), o pagamento consta em aberto no momento. ${pixLinha} Assim que realizar, pode me enviar o comprovante por aqui. Obrigado!`;
+  return `Olá, ${primeiroNome}, tudo bem? Referente ao plano de personal (${valorFmt}, vencimento ${vencFmt}), o pagamento consta em aberto no momento. ${pixLinha} Assim que realizar, pode me enviar o comprovante por aqui. Obrigado!`;
 }
 
 export function CobrancaModal({

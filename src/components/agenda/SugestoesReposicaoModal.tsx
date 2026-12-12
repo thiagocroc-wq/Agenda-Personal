@@ -152,7 +152,7 @@ export function SugestoesReposicaoModal({
 
     if (opcoesMarcadas.length === 0) {
       setMensagem(
-        `Oi ${primeiroNome}! Tudo bem? Vamos combinar a reposição da sua aula na ${nomeAcademia}? Me diga qual dia e horário ficam melhores para você!`
+        `Oi, ${primeiroNome}! Tudo bem? Vamos combinar a reposição da sua aula na ${nomeAcademia}? Me diga qual dia e horário ficam melhores para você!`
       );
       return;
     }
@@ -162,7 +162,7 @@ export function SugestoesReposicaoModal({
     );
 
     setMensagem(
-      `Oi ${primeiroNome}! Tudo bem? Separei essas opções de horários livres na ${nomeAcademia} para fazermos a reposição da sua aula:\n${linhas.join(
+      `Oi, ${primeiroNome}! Tudo bem? Separei essas opções de horários livres na ${nomeAcademia} para fazermos a reposição da sua aula:\n${linhas.join(
         "\n"
       )}\nQual desses fica melhor para você?`
     );

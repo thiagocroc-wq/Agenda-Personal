@@ -52,13 +52,13 @@ function montarTextoModelo(
 
   switch (modeloId) {
     case "parceiro":
-      return `Fala ${nome}! Tudo certo pro nosso treino ${quando} às ${hora} na ${academia}? Bora pra cima! 💪`;
+      return `Fala, ${nome}! Tudo certo pro nosso treino ${quando} às ${hora} na ${academia}? Bora pra cima! 💪`;
     case "direto":
-      return `Oi ${nome}, passando para confirmar nosso treino ${quando}, às ${hora}, na ${academia}. Tudo certo?`;
+      return `Oi, ${nome}, passando para confirmar nosso treino ${quando}, às ${hora}, na ${academia}. Tudo certo?`;
     case "regra":
-      return `Oi ${nome}! Confirmando nosso treino ${quando} às ${hora} na ${academia}. Lembrando que reagendamentos precisam ser avisados com pelo menos ${regraHoras}h de antecedência. Até lá!`;
+      return `Oi, ${nome}! Confirmando nosso treino ${quando} às ${hora} na ${academia}. Lembrando que reagendamentos precisam ser avisados com pelo menos ${regraHoras}h de antecedência. Até lá!`;
     case "retomada":
-      return `Oi ${nome}, tudo bem? Animado para nosso treino ${quando} às ${hora} na ${academia}! Qualquer imprevisto me avisa por aqui. Até lá!`;
+      return `Oi, ${nome}, tudo bem? Animado para nosso treino ${quando} às ${hora} na ${academia}! Qualquer imprevisto me avisa por aqui. Até lá!`;
   }
 }
 
