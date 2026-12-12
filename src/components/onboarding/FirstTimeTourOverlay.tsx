@@ -11,13 +11,12 @@ import {
   ChevronLeft,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui";
 
 export const TOUR_STORAGE_PREFIX = "eu_personal_tour_seen_";
 export const OPEN_TOUR_EVENT = "eu-personal-open-tour";
 
 interface FirstTimeTourOverlayProps {
-  userKey: string; // userId no Supabase ou "local"
+  userKey: string;
 }
 
 interface TourStep {
@@ -31,49 +30,49 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    title: "1. Configure seu perfil e sua rotina",
+    title: "1. Configure seu perfil, temas e rotina",
     description:
-      "Toque na sua foto no canto superior esquerdo para definir os dias e horários que você trabalha, sua meta diária, almoço e compromissos protegidos.",
-    tip: "O app nunca sugere aulas nos seus horários protegidos.",
-    icon: <User className="h-5 w-5 text-emerald-brand" />,
+      "Toque no seu nome ou foto no topo esquerdo para ajustar aparência, dias e horários de trabalho, meta diária, almoço e horários protegidos.",
+    tip: "Seus horários protegidos nunca entram nas sugestões de encaixe.",
+    icon: <User className="h-4 w-4 text-white" />,
     position: "top",
-    highlightLabel: "Canto superior esquerdo",
+    highlightLabel: "Topo esquerdo · Perfil",
   },
   {
-    title: "2. Cadastre seus locais e alunos",
+    title: "2. Cadastre locais, alunos e aulas online",
     description:
-      "Na aba Alunos (embaixo à direita), cadastre suas academias ou condomínios usando a busca automática de endereços e adicione seus alunos com plano e foto.",
-    tip: "Ao cadastrar um aluno, o app já sugere os melhores horários na sua rota.",
-    icon: <Users className="h-5 w-5 text-emerald-brand" />,
+      "Na aba Alunos, cadastre academias ou atendimentos online e registre cada aluno com plano, valor e observações importantes.",
+    tip: "Ao criar uma aula ou aluno online, o link de chamada fica disponível direto no card.",
+    icon: <Users className="h-4 w-4 text-white" />,
     position: "bottom",
-    highlightLabel: "Aba Alunos (barra inferior)",
+    highlightLabel: "Aba Alunos",
   },
   {
     title: "3. Agenda, Check-in e Horários livres",
     description:
-      "Na aba Agenda, alterne entre Dia, Mapa e Mês, faça check-in em 1 toque e use o botão 'Horários livres' no topo para enviar janelas abertas no WhatsApp.",
-    tip: "Ao cancelar uma aula com reposição, o app já abre sugestões nos próximos 14 dias.",
-    icon: <CalendarDays className="h-5 w-5 text-emerald-brand" />,
+      "Na Agenda, alterne entre Dia, Mapa e Mês, faça check-in rápido e use 'Horários livres' para compartilhar vagas no WhatsApp.",
+    tip: "Ao cancelar com direito a reposição, o app sugere horários nos próximos dias.",
+    icon: <CalendarDays className="h-4 w-4 text-white" />,
     position: "top",
-    highlightLabel: "Aba Agenda & Horários livres",
+    highlightLabel: "Aba Agenda",
   },
   {
-    title: "4. Encaixe Inteligente de vagas",
+    title: "4. Reposição e Encaixe de vagas",
     description:
-      "Na aba Encaixe, veja aulas desmarcadas da semana e descubra quais alunos com crédito de reposição treinam na mesma academia ou bem perto.",
-    tip: "Envie a sugestão no WhatsApp e confirme o encaixe na agenda em 1 toque.",
-    icon: <Sparkles className="h-5 w-5 text-amber-brand" />,
+      "Veja aulas canceladas e encontre alunos com crédito de reposição que treinam no mesmo local ou com facilidade de deslocamento.",
+    tip: "Envie a sugestão por WhatsApp ou agende o encaixe com poucos toques.",
+    icon: <Sparkles className="h-4 w-4 text-amber-400" />,
     position: "bottom",
-    highlightLabel: "Aba Encaixe (barra inferior)",
+    highlightLabel: "Encaixe & Reposição",
   },
   {
-    title: "5. Financeiro e lucro real por academia",
+    title: "5. Financeiro e lucro líquido",
     description:
-      "Na aba Financeiro, acompanhe pagamentos do mês, envie cobranças sutis com Pix e veja sua hora líquida descontando taxas e deslocamento.",
-    tip: "Tudo sincronizado automaticamente na sua conta.",
-    icon: <Wallet className="h-5 w-5 text-emerald-brand" />,
+      "Acompanhe recebimentos do mês, envie cobranças cordiais via Pix/WhatsApp e veja o resultado descontando taxas e deslocamento.",
+    tip: "Você pode rever este tour sempre que quiser em Meu perfil e rotina.",
+    icon: <Wallet className="h-4 w-4 text-emerald-400" />,
     position: "bottom",
-    highlightLabel: "Aba Financeiro (barra inferior)",
+    highlightLabel: "Aba Financeiro",
   },
 ];
 
@@ -121,23 +120,25 @@ export function FirstTimeTourOverlay({ userKey }: FirstTimeTourOverlayProps) {
     step.position === "top"
       ? "items-start pt-20"
       : step.position === "bottom"
-        ? "items-end pb-24"
+        ? "items-end pb-28"
         : "items-center";
 
   return (
     <div
       className={[
-        "fixed inset-0 z-50 flex justify-center bg-forest/65 backdrop-blur-[2px] px-5 transition-all",
+        "fixed inset-0 z-50 flex justify-center bg-[#0B0D10]/75 backdrop-blur-sm px-5 transition-all animate-backdrop-fade",
         alignmentClass,
       ].join(" ")}
       role="dialog"
       aria-modal="true"
       aria-label="Tour guiado do Eu! Personal"
     >
-      <div className="w-full max-w-sm rounded-3xl bg-surface p-5 shadow-2xl space-y-4 animate-slide-up">
-        {/* Topo: indicador de área + botão fechar/pular */}
+      <div
+        key={stepIdx}
+        className="w-full max-w-sm rounded-3xl border border-white/12 bg-[#14171C] p-5 text-white shadow-2xl space-y-4 animate-modal-sheet"
+      >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-soft px-3 py-1 text-[11px] font-semibold text-emerald-brand">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.07] px-3 py-1 text-[11px] font-semibold text-white/90">
             {step.icon}
             {step.highlightLabel}
           </span>
@@ -146,26 +147,24 @@ export function FirstTimeTourOverlay({ userKey }: FirstTimeTourOverlayProps) {
             type="button"
             onClick={closeTour}
             aria-label="Pular passo a passo"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-ink-secondary hover:text-ink-primary transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/65 hover:bg-white/15 hover:text-white transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Conteúdo do passo */}
-        <div className="space-y-2">
-          <h2 className="text-base font-bold tracking-tight text-ink-primary">
+        <div className="space-y-2.5">
+          <h2 className="font-display text-base font-bold tracking-tight text-white">
             {step.title}
           </h2>
-          <p className="text-xs text-ink-secondary leading-relaxed">
+          <p className="text-xs text-white/70 leading-relaxed">
             {step.description}
           </p>
-          <div className="rounded-xl bg-sand-warm/80 border border-sand-border/70 px-3 py-2 text-[11px] font-medium text-amber-dark">
-            💡 {step.tip}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-[11px] font-medium text-white/85">
+            {step.tip}
           </div>
         </div>
 
-        {/* Barra de progresso + botões */}
         <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -173,50 +172,45 @@ export function FirstTimeTourOverlay({ userKey }: FirstTimeTourOverlayProps) {
                 <span
                   key={idx}
                   className={[
-                    "h-1.5 rounded-full transition-all",
-                    idx === stepIdx
-                      ? "w-6 bg-forest"
-                      : "w-1.5 bg-mint-border",
+                    "h-1.5 rounded-full transition-all duration-300",
+                    idx === stepIdx ? "w-6 bg-white" : "w-1.5 bg-white/20",
                   ].join(" ")}
                 />
               ))}
             </div>
-            <span className="text-[11px] font-semibold tabular-nums text-ink-muted">
+            <span className="text-[11px] font-semibold tabular-nums text-white/55">
               {stepIdx + 1} de {TOUR_STEPS.length}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {stepIdx > 0 ? (
-              <Button
-                variant="secondary"
-                size="sm"
+              <button
+                type="button"
                 onClick={() => setStepIdx((i) => i - 1)}
-                leftIcon={<ChevronLeft className="h-3.5 w-3.5" />}
+                className="inline-flex h-10 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white hover:bg-white/12 transition-colors"
               >
+                <ChevronLeft className="h-3.5 w-3.5" />
                 Anterior
-              </Button>
+              </button>
             ) : (
-              <Button
-                variant="ghost"
-                size="sm"
+              <button
+                type="button"
                 onClick={closeTour}
-                className="text-ink-secondary"
+                className="inline-flex h-10 items-center justify-center rounded-full px-3 text-xs font-semibold text-white/60 hover:text-white transition-colors"
               >
                 Pular tour
-              </Button>
+              </button>
             )}
 
-            <Button
-              variant="primary"
-              size="sm"
-              fullWidth
+            <button
+              type="button"
               onClick={() => (isLast ? closeTour() : setStepIdx((i) => i + 1))}
-              leftIcon={<ArrowRight className="h-3.5 w-3.5" />}
-              className="bg-emerald-brand hover:bg-emerald-hover"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#0B0D10] hover:bg-white/90 active:scale-[0.98] transition-all"
             >
-              {isLast ? "Começar a usar" : "Próximo"}
-            </Button>
+              <span>{isLast ? "Começar a usar" : "Próximo"}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </div>

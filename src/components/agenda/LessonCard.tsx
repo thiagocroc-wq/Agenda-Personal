@@ -1,4 +1,5 @@
 "use client";
+import { ONLINE_LOCAL_ID, ONLINE_LOCAL_LABEL } from "@/lib/online-mode";
 
 import React, { useEffect, useState } from "react";
 import {
@@ -68,7 +69,7 @@ export function LessonCard({
   const [agora, setAgora] = useState<number | null>(null);
   const statusInfo = STATUS_META[aula.status];
   const nomeAluno = aula.aluno?.nome ?? "Aluno";
-  const nomeLocal = aula.local?.nome ?? "Local não definido";
+  const nomeLocal = aula.localId === ONLINE_LOCAL_ID || aula.local?.nome?.trim().toLowerCase() === "online" ? ONLINE_LOCAL_LABEL : (aula.local?.nome ?? "Local não definido");
   const isAgendada = aula.status === "agendada";
   const isDesmarcada =
     aula.status === "falta_repor" || aula.status === "cancelada_personal";
@@ -103,7 +104,19 @@ export function LessonCard({
     <Card
       variant="default"
       padding="md"
+      data-lesson-state={
+        emAula
+          ? "live"
+          : aula.status === "realizada"
+            ? "done"
+            : isDesmarcada
+              ? "canceled"
+              : isFaltaCobrada
+                ? "noshow"
+                : "scheduled"
+      }
       className={[
+        "app-lesson-card",
         isDesmarcada ? "opacity-60 border-dashed bg-[#F8FAFC]" : "",
         isFaltaCobrada ? "border border-sand-border/80 bg-sand-warm/45" : "",
         emAula ? "border-l-4 border-l-emerald-brand bg-mint-soft" : "",

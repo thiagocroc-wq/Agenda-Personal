@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,6 +24,9 @@ export function AppShell({ children }: AppShellProps) {
       : "agenda";
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, left: 0 });
+    }
     if (pathname !== "/" || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -42,7 +45,13 @@ export function AppShell({ children }: AppShellProps) {
             className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-canvas shadow-xl"
           >
             <AuthGate>
-              <main className={hideNav ? "flex-1" : "flex-1 pb-24"}>
+              <main
+                className={
+                  hideNav
+                    ? "flex-1"
+                    : "flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))]"
+                }
+              >
                 {children}
               </main>
             </AuthGate>

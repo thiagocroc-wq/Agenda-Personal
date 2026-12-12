@@ -1,3 +1,4 @@
+import { isAulaOnline } from "@/lib/online-mode";
 import { ConfiguracoesPersonal, Local } from "@/types";
 
 export interface EstimativaDeslocamento {
@@ -37,6 +38,7 @@ export function estimarDeslocamento(
   destino: Local,
   config: Pick<ConfiguracoesPersonal, "custoKmDeslocamento" | "velocidadeMediaUrbana">
 ): EstimativaDeslocamento {
+  if (isAulaOnline({ local: origem }) || isAulaOnline({ local: destino })) { return { distanciaKm: 0, tempoMinutos: 0, duracaoMin: 0, custoEstimado: 0, mesmaAcademia: false } as any; }
   if (origem.id === destino.id) {
     return { distanciaKm: 0, tempoMinutos: 0, custoEstimado: 0 };
   }

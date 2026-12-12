@@ -79,8 +79,8 @@ export function DaySelector({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="relative flex min-h-[2rem] items-center justify-between gap-2">
+        <div className="z-10 flex items-center gap-1.5">
           <button
             type="button"
             onClick={onPrevWeek}
@@ -89,9 +89,6 @@ export function DaySelector({
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="truncate px-1.5 text-xs font-semibold text-ink-primary capitalize">
-            {isCurrentWeek ? "Esta semana" : "Semana"} · {weekRange}
-          </span>
           <button
             type="button"
             onClick={onNextWeek}
@@ -102,21 +99,27 @@ export function DaySelector({
           </button>
         </div>
 
-        {!isTodaySelected && (
-          <button
-            type="button"
-            onClick={onGoToday}
-            className="shrink-0 rounded-full bg-mint-soft px-3 py-1 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors"
-          >
-            Hoje
-          </button>
-        )}
+        <span className="pointer-events-none absolute inset-x-20 truncate text-center text-xs font-semibold text-ink-primary capitalize">
+          {isCurrentWeek ? "Esta semana" : "Semana"} · {weekRange}
+        </span>
+
+        <div className="z-10 flex min-w-[2rem] justify-end">
+          {!isTodaySelected && (
+            <button
+              type="button"
+              onClick={onGoToday}
+              className="shrink-0 rounded-full bg-mint-soft px-3 py-1 text-xs font-semibold text-emerald-brand hover:bg-mint-soft/80 transition-colors"
+            >
+              Hoje
+            </button>
+          )}
+        </div>
       </div>
 
       <div
         ref={dayStripRef}
         onScroll={handleDayStripScroll}
-        className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-1 pb-1"
+        className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-1 pt-1.5 pb-1"
         role="group"
         aria-label="Dias da semana"
       >
@@ -138,9 +141,9 @@ export function DaySelector({
               aria-current={isSelected ? "date" : undefined}
               aria-label={`${formatWeekdayShort(day)}, dia ${day.getDate()}${count ? `, ${count} aulas` : ""}`}
               className={[
-                "flex min-w-[44px] shrink-0 snap-center flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-150",
+                "flex min-w-[46px] shrink-0 snap-center flex-col items-center justify-center rounded-2xl py-2.5 transition-all duration-200 active:scale-95",
                 isSelected
-                  ? "bg-forest text-white shadow-sm"
+                  ? "bg-forest text-white shadow-card scale-[1.03]"
                   : isToday
                     ? "bg-mint-soft text-emerald-brand border border-mint-border"
                     : "bg-surface text-ink-secondary shadow-card hover:bg-mint-soft/50",
@@ -163,7 +166,7 @@ export function DaySelector({
                   <span
                     className={[
                       "h-1.5 w-1.5 rounded-full",
-                      isSelected ? "bg-mint-soft" : "bg-emerald-brand",
+                      isSelected ? "bg-white" : "bg-emerald-brand",
                     ].join(" ")}
                   />
                 )}

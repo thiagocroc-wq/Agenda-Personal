@@ -177,7 +177,7 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   const [resetDone, setResetDone] = useState(false);
-  const [appTheme, setSelectedAppTheme] = useState<AppTheme>("classic");
+  const [appTheme, setSelectedAppTheme] = useState<AppTheme>("premium");
 
   const hydrateFromConfig = (c: ConfiguracoesPersonal) => {
     setNomePersonal(c.nomePersonal ?? "");
@@ -471,34 +471,48 @@ export function MeuPersonalDrawer({ open, onClose }: MeuPersonalDrawerProps) {
           <p className="text-xs leading-relaxed text-ink-secondary">
             Escolha o visual do app. A preferência fica salva neste dispositivo.
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              aria-pressed={appTheme === "premium"}
+              onClick={() => chooseAppTheme("premium")}
+              className={`rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${appTheme === "premium" ? "border-forest bg-mint-soft ring-1 ring-forest/20" : "border-canvas bg-surface hover:border-mint-border"}`}
+            >
+              <span className="mb-2 flex gap-1" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#111315]" />
+                <span className="h-3 w-3 rounded-full bg-[#F5F6F8] ring-1 ring-black/10" />
+                <span className="h-3 w-3 rounded-full bg-[#16A34A]" />
+              </span>
+              <span className="block text-xs font-bold text-ink-primary">Premium</span>
+              <span className="mt-0.5 block text-[10px] leading-tight text-ink-secondary">Obsidiana e gelo</span>
+            </button>
             <button
               type="button"
               aria-pressed={appTheme === "classic"}
               onClick={() => chooseAppTheme("classic")}
-              className={`rounded-2xl border p-3 text-left transition-colors ${appTheme === "classic" ? "border-emerald-brand bg-mint-soft" : "border-canvas bg-surface"}`}
+              className={`rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${appTheme === "classic" ? "border-emerald-brand bg-mint-soft ring-1 ring-emerald-brand/20" : "border-canvas bg-surface hover:border-mint-border"}`}
             >
-              <span className="mb-2 flex gap-1.5" aria-hidden="true">
+              <span className="mb-2 flex gap-1" aria-hidden="true">
                 <span className="h-3 w-3 rounded-full bg-[#123B2D]" />
                 <span className="h-3 w-3 rounded-full bg-[#1C6B51]" />
                 <span className="h-3 w-3 rounded-full bg-[#E8F3EE] ring-1 ring-black/5" />
               </span>
-              <span className="block text-xs font-semibold text-ink-primary">Atual</span>
-              <span className="mt-0.5 block text-[10px] text-ink-secondary">Verde e menta</span>
+              <span className="block text-xs font-bold text-ink-primary">Clássico</span>
+              <span className="mt-0.5 block text-[10px] leading-tight text-ink-secondary">Verde e menta</span>
             </button>
             <button
               type="button"
               aria-pressed={appTheme === "fitness"}
               onClick={() => chooseAppTheme("fitness")}
-              className={`rounded-2xl border p-3 text-left transition-colors ${appTheme === "fitness" ? "border-emerald-brand bg-mint-soft" : "border-canvas bg-surface"}`}
+              className={`rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${appTheme === "fitness" ? "border-emerald-brand bg-mint-soft ring-1 ring-emerald-brand/20" : "border-canvas bg-surface hover:border-mint-border"}`}
             >
-              <span className="mb-2 flex gap-1.5" aria-hidden="true">
+              <span className="mb-2 flex gap-1" aria-hidden="true">
                 <span className="h-3 w-3 rounded-full bg-[#FF7038]" />
                 <span className="h-3 w-3 rounded-full bg-[#2B9BFF]" />
                 <span className="h-3 w-3 rounded-full bg-[#8B5CF6]" />
               </span>
-              <span className="block text-xs font-semibold text-ink-primary">Fitness colorido</span>
-              <span className="mt-0.5 block text-[10px] text-ink-secondary">Laranja, azul e violeta</span>
+              <span className="block text-xs font-bold text-ink-primary">Energia</span>
+              <span className="mt-0.5 block text-[10px] leading-tight text-ink-secondary">Colorido jovem</span>
             </button>
           </div>
         </section>

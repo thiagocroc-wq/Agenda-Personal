@@ -250,7 +250,7 @@ export function LancamentoAvulsoModal({
                       : "bg-canvas text-ink-secondary border-transparent",
                   ].join(" ")}
                 >
-                  {st === "pago" ? "Pago" : "Pendente"}
+                  {st === "pago" ? "Recebido" : "Pendente"}
                 </button>
               );
             })}

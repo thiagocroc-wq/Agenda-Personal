@@ -98,7 +98,7 @@ export function BarChart6Months({
   const selectedPoint = linePoints[selectedIndex] ?? null;
 
   return (
-    <div className="rounded-3xl bg-white p-4 h-[176px] shadow-card border border-slate-200/60 flex flex-col justify-between">
+    <div className="app-chart-card rounded-3xl bg-white p-4 h-[176px] shadow-card border border-slate-200/60 flex flex-col justify-between">
       {/* Cabeçalho compacto */}
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold tracking-tight text-forest">
@@ -194,7 +194,7 @@ export function BarChart6Months({
                         {aVencerPx > 0 && (
                           <div
                             style={{ flexGrow: Math.max(1, aVencerPx), minHeight: 3 }}
-                            className="w-full bg-[#B8D8C9]"
+                            className="app-chart-bar-avencer w-full bg-[#B8D8C9]"
                           />
                         )}
                         {pagoPx > 0 && (
@@ -203,8 +203,8 @@ export function BarChart6Months({
                             className={[
                               "w-full transition-colors",
                               item.isSelecionado
-                                ? "bg-[#1C6B51]"
-                                : "bg-[#1C6B51]/70 group-hover:bg-[#1C6B51]",
+                                ? "app-chart-bar-pago-sel bg-[#1C6B51]"
+                                : "app-chart-bar-pago bg-[#1C6B51]/70 group-hover:bg-[#1C6B51]",
                             ].join(" ")}
                           />
                         )}
@@ -240,8 +240,8 @@ export function BarChart6Months({
           >
             <defs>
               <linearGradient id="mintLineGradCompact" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1C6B51" stopOpacity="0.12" />
-                <stop offset="100%" stopColor="#1C6B51" stopOpacity="0" />
+                <stop className="app-chart-svg-stop" offset="0%" stopColor="#1C6B51" stopOpacity="0.12" />
+                <stop className="app-chart-svg-stop" offset="100%" stopColor="#1C6B51" stopOpacity="0" />
               </linearGradient>
             </defs>
 
@@ -251,6 +251,7 @@ export function BarChart6Months({
               <path
                 d={smoothLineD}
                 fill="none"
+                className="app-chart-svg-line"
                 stroke="#1C6B51"
                 strokeWidth="1.75"
                 strokeLinecap="round"
@@ -272,6 +273,7 @@ export function BarChart6Months({
                     cx={pt.x}
                     cy={pt.y}
                     r={isSel ? 3.5 : 3}
+                    className={isSel ? "app-chart-svg-dot-sel" : "app-chart-svg-dot"}
                     fill={isSel ? "#FFFFFF" : "#1C6B51"}
                     stroke="#1C6B51"
                     strokeWidth={isSel ? 1.75 : 0}
@@ -298,6 +300,7 @@ export function BarChart6Months({
                     y={pillY}
                     width={pillW}
                     height={pillH}
+                    className="app-chart-svg-pill"
                     rx={10}
                     fill="#123B2D"
                   />

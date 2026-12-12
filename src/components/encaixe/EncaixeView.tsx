@@ -378,16 +378,24 @@ export function EncaixeView() {
   return (
     <div className="px-5 pt-6 space-y-5">
       {/* Header */}
-      <header>
-        <p className="text-xs font-medium uppercase tracking-wider text-emerald-brand">
-          Inteligência geográfica
-        </p>
-        <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink-primary">
-          Encaixe Inteligente
-        </h1>
-        <p className="mt-0.5 text-sm text-ink-secondary">
-          Preencha horários vagos sem aumentar seu deslocamento.
-        </p>
+      <header className="flex items-start gap-2.5">
+        <span
+          aria-hidden="true"
+          className="app-premium-only mt-1 h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B0D10] font-display text-[11px] font-extrabold tracking-tighter text-white shadow-sm"
+        >
+          EU!
+        </span>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wider text-emerald-brand">
+            Inteligência geográfica
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink-primary">
+            Encaixe Inteligente
+          </h1>
+          <p className="mt-0.5 text-sm text-ink-secondary">
+            Preencha horários vagos sem aumentar seu deslocamento.
+          </p>
+        </div>
       </header>
 
       {/* Toast discreto de confirmação */}

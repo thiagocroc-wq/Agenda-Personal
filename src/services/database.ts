@@ -1,3 +1,4 @@
+import { ONLINE_LOCAL_ID, ONLINE_LOCAL_LABEL } from "@/lib/online-mode";
 import {
   Aluno,
   Aula,
@@ -791,6 +792,23 @@ function mapConfigToRow(c: ConfiguracoesPersonal, userId: string) {
 // LOCAIS
 // ============================================================================
 
+async function ensureOnlineLocalInSupabase(userId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from("locais").upsert(
+    {
+      id: ONLINE_LOCAL_ID,
+      user_id: userId,
+      nome: ONLINE_LOCAL_LABEL,
+      endereco: "Atendimento online (sem deslocamento)",
+      latitude: 0,
+      longitude: 0,
+      tipo_taxa: "nenhuma",
+      valor_taxa: 0,
+    },
+    { onConflict: "id" }
+  );
+}
+
 export async function getLocais(): Promise<Local[]> {
   if (isSupabaseConfigured && supabase) {
     const userId = await getActiveUserId();
@@ -801,13 +819,13 @@ export async function getLocais(): Promise<Local[]> {
       .eq("user_id", userId)
       .order("created_at", { ascending: true });
     if (!error && data) {
-      const mapped = data.map(mapLocalFromRow);
+      const mapped = data.map(mapLocalFromRow).filter((l) => l.id !== ONLINE_LOCAL_ID);
       writeUserCacheSlice(userId, "locais", mapped);
       return mapped;
     }
     return readUserCacheSlice<Local[]>(userId, "locais") ?? [];
   }
-  return [...readLocalState().locais];
+  return readLocalState().locais.filter((l) => l.id !== ONLINE_LOCAL_ID);
 }
 
 export async function getLocalById(id: string): Promise<Local | undefined> {
@@ -891,6 +909,10 @@ export async function saveAluno(aluno: Aluno): Promise<Aluno> {
   if (isSupabaseConfigured && supabase) {
     const userId = await getActiveUserId();
     if (!userId) throw new Error("Faça login para salvar alunos.");
+
+    if (withToken.localPadraoId === ONLINE_LOCAL_ID) {
+      await ensureOnlineLocalInSupabase(userId);
+    }
 
     const { data, error } = await supabase
       .from("alunos")
@@ -1218,6 +1240,9 @@ export async function saveAula(aula: Aula): Promise<Aula> {
 
   const userId = await getActiveUserId();
   if (userId && supabase) {
+    if (aulaNormalizada.localId === ONLINE_LOCAL_ID) {
+      await ensureOnlineLocalInSupabase(userId);
+    }
     await supabase.from("aulas").upsert(mapAulaToRow(aulaNormalizada, userId));
     notifyDbUpdated();
     return aulaNormalizada;
@@ -1244,6 +1269,9 @@ export async function saveAulas(novasAulas: Aula[]): Promise<Aula[]> {
 
   const userId = await getActiveUserId();
   if (userId && supabase) {
+    if (normalizadas.some((a) => a.localId === ONLINE_LOCAL_ID)) {
+      await ensureOnlineLocalInSupabase(userId);
+    }
     await supabase
       .from("aulas")
       .upsert(normalizadas.map((a) => mapAulaToRow(a, userId)));

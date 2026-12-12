@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { THEME_CHANGE_EVENT } from "@/lib/theme";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Navigation, MapPin, Car, CheckCircle2 } from "lucide-react";
@@ -34,6 +35,13 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
   const { openAlunoProfile } = useAlunoProfile();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const [themeVersion, setThemeVersion] = useState(0);
+
+  useEffect(() => {
+    const onThemeChange = () => setThemeVersion((v) => v + 1);
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
+  }, []);
 
   const paradasValidas = aulas.filter((a) => Boolean(a.local));
 
@@ -60,14 +68,24 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
     }).addTo(map);
 
     const boundsPoints: [number, number][] = [];
+    const rootStyle = getComputedStyle(document.documentElement);
+    const cssRgb = (varName: string, fallback: string) => {
+      const val = rootStyle.getPropertyValue(varName).trim();
+      return val ? `rgb(${val})` : fallback;
+    };
+    const colorForest = cssRgb("--color-forest", "#111315");
+    const colorAccent = cssRgb("--color-emerald", "#20252B");
+    const colorSoft = cssRgb("--color-mint", "#EEF0F4");
+    const colorInkPrimary = cssRgb("--color-ink-primary", "#111315");
+    const colorInkSecondary = cssRgb("--color-ink-secondary", "#5C6470");
 
-    // Desenha as linhas de trajeto em Esmeralda (#1C6B51)
+    // Desenha as linhas de trajeto na cor do tema ativo
     for (const trecho of trechos) {
       if (trecho.resultado.mesmaAcademia) continue;
       const coords = trecho.resultado.geometria;
       if (coords && coords.length > 1) {
         L.polyline(coords, {
-          color: "#1C6B51",
+          color: colorAccent,
           weight: 4,
           opacity: 0.9,
           lineJoin: "round",
@@ -99,10 +117,10 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
           width: 30px;
           height: 30px;
           border-radius: 9999px;
-          background: #123B2D;
+          background: ${colorForest};
           color: #FFFFFF;
           border: 2.5px solid #FFFFFF;
-          box-shadow: 0 4px 12px rgba(18,59,45,0.35);
+          box-shadow: 0 4px 12px rgba(17,19,21,0.30);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -124,7 +142,7 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
 
       const avatarHtml = aula.aluno?.fotoUrl
         ? `<img src="${escapeHtml(aula.aluno.fotoUrl)}" alt="${nomeAluno}" style="width:36px;height:36px;border-radius:9999px;object-fit:cover;flex-shrink:0;" />`
-        : `<div style="width:36px;height:36px;border-radius:9999px;background:#E8F3EE;color:#1C6B51;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;">${escapeHtml(
+        : `<div style="width:36px;height:36px;border-radius:9999px;background:${colorSoft};color:${colorAccent};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;">${escapeHtml(
             getInitials(aula.aluno?.nome ?? "AL")
           )}</div>`;
 
@@ -132,9 +150,9 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
         <div style="display:flex;align-items:center;gap:10px;min-width:185px;font-family:Inter,system-ui,sans-serif;padding:2px 0;">
           ${avatarHtml}
           <div style="min-width:0;">
-            <div style="font-size:11px;font-weight:600;color:#1C6B51;">${horario}</div>
-            <div style="font-size:13px;font-weight:700;color:#10241D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomeAluno}</div>
-            <div style="font-size:11px;color:#4B6158;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomeLocal}</div>
+            <div style="font-size:11px;font-weight:600;color:${colorAccent};">${horario}</div>
+            <div style="font-size:13px;font-weight:700;color:${colorInkPrimary};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomeAluno}</div>
+            <div style="font-size:11px;color:${colorInkSecondary};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomeLocal}</div>
           </div>
         </div>
       `;
@@ -155,7 +173,7 @@ export default function RouteMap({ aulas, trechos, mapsUrl }: RouteMapProps) {
       map.remove();
       mapRef.current = null;
     };
-  }, [paradasValidas, trechos]);
+  }, [paradasValidas, trechos, themeVersion]);
 
   if (paradasValidas.length === 0) {
     return (

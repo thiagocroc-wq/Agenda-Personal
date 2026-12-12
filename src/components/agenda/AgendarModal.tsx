@@ -1,7 +1,8 @@
 "use client";
+import { ONLINE_LOCAL_ID, ONLINE_LOCAL_LABEL } from "@/lib/online-mode";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarPlus, Coffee, Repeat } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Coffee, Repeat, MapPin, Video } from "lucide-react";
 import {
   Aluno,
   Aula,
@@ -72,6 +73,7 @@ export function AgendarModal({
   const [horario, setHorario] = useState("08:00");
   const [duracao, setDuracao] = useState("60");
   const [observacoes, setObservacoes] = useState("");
+  const [linkAulaOnline, setLinkAulaOnline] = useState("");
   const [repetir4Semanas, setRepetir4Semanas] = useState(false);
 
   // Campos Bloqueio
@@ -118,6 +120,21 @@ export function AgendarModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingAula?.id, defaultDateKey, initialTime, initialDuration, initialLocalId, initialAlunoId, alunos, locais]);
+
+  /* sync-online-link */
+  useEffect(() => {
+    if (!open) return;
+    if (editingAula) {
+      setLinkAulaOnline(editingAula.linkAulaOnline ?? "");
+      return;
+    }
+    const alunoSel = alunos.find((a) => a.id === alunoId);
+    if (alunoSel?.linkAulaOnline) {
+      setLinkAulaOnline(alunoSel.linkAulaOnline);
+    } else {
+      setLinkAulaOnline("");
+    }
+  }, [open, editingAula, alunoId, alunos]);
 
   const conflitoAtual = useMemo(() => {
     if (!open || tab !== "aula" || !data || !horario) {
@@ -221,6 +238,7 @@ export function AgendarModal({
           ...editingAula,
           alunoId,
           localId,
+          linkAulaOnline: localId === ONLINE_LOCAL_ID ? (linkAulaOnline.trim() || undefined) : undefined,
           dataHoraInicio: novaDataHora,
           duracaoMinutos,
           observacoes: observacoes.trim(),
@@ -243,6 +261,7 @@ export function AgendarModal({
             id: `aul-${now}-${idx}`,
             alunoId,
             localId,
+            linkAulaOnline: localId === ONLINE_LOCAL_ID ? (linkAulaOnline.trim() || undefined) : undefined,
             dataHoraInicio: dataAula.toISOString(),
             duracaoMinutos,
             status: "agendada",
@@ -352,24 +371,90 @@ export function AgendarModal({
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-secondary">
-                Local / Academia
-              </label>
-              <select
-                value={localId}
-                onChange={(e) => setLocalId(e.target.value)}
-                className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
-              >
-                {locais.length === 0 && (
-                  <option value="">Cadastre um local primeiro</option>
-                )}
-                {locais.map((local) => (
-                  <option key={local.id} value={local.id}>
-                    {local.nome}
-                  </option>
-                ))}
-              </select>
+            <div className="space-y-2.5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink-secondary">
+                  Modalidade da aula
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (localId === ONLINE_LOCAL_ID) {
+                        const alunoSel = alunos.find((a) => a.id === alunoId);
+                        const fallbackLocal =
+                          alunoSel?.localPadraoId && alunoSel.localPadraoId !== ONLINE_LOCAL_ID
+                            ? alunoSel.localPadraoId
+                            : (locais[0]?.id ?? "");
+                        setLocalId(fallbackLocal);
+                      }
+                    }}
+                    className={[
+                      "inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors border",
+                      localId !== ONLINE_LOCAL_ID
+                        ? "bg-mint-soft text-emerald-brand border-emerald-brand/40"
+                        : "bg-canvas text-ink-secondary border-transparent hover:bg-mint-soft/40",
+                    ].join(" ")}
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Presencial
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalId(ONLINE_LOCAL_ID);
+                      const alunoSel = alunos.find((a) => a.id === alunoId);
+                      if (!linkAulaOnline && alunoSel?.linkAulaOnline) {
+                        setLinkAulaOnline(alunoSel.linkAulaOnline);
+                      }
+                    }}
+                    className={[
+                      "inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors border",
+                      localId === ONLINE_LOCAL_ID
+                        ? "bg-sky-50 text-sky-700 border-sky-300"
+                        : "bg-canvas text-ink-secondary border-transparent hover:bg-sky-50/60",
+                    ].join(" ")}
+                  >
+                    <Video className="h-3.5 w-3.5" />
+                    Online
+                  </button>
+                </div>
+              </div>
+
+              {localId !== ONLINE_LOCAL_ID ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink-secondary">
+                    Local / Academia
+                  </label>
+                  <select
+                    value={localId}
+                    onChange={(e) => setLocalId(e.target.value)}
+                    className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+                  >
+                    {locais.length === 0 && (
+                      <option value="">Cadastre um local primeiro</option>
+                    )}
+                    {locais.map((local) => (
+                      <option key={local.id} value={local.id}>
+                        {local.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink-secondary">
+                    Link da chamada (opcional)
+                  </label>
+                  <input
+                    type="url"
+                    value={linkAulaOnline}
+                    onChange={(e) => setLinkAulaOnline(e.target.value)}
+                    placeholder="https://meet.google.com/... ou Zoom"
+                    className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+                  />
+                </div>
+              )}
             </div>
           </>
         ) : (

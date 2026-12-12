@@ -1,3 +1,4 @@
+import { isAulaOnline } from "@/lib/online-mode";
 import {
   Aluno,
   Aula,
@@ -238,6 +239,7 @@ export async function calcularRotaDeCoordenadas(
   localDestino: Local,
   config?: ConfiguracoesPersonal | null
 ): Promise<ResultadoDeslocamento> {
+  if (isAulaOnline({ local: localDestino })) { return { distanciaKm: 0, tempoMinutos: 0, duracaoMin: 0, custoEstimado: 0, mesmaAcademia: false } as any; }
   const origemVirtual: Local = {
     id: `gps-${latOrigem.toFixed(4)}-${lngOrigem.toFixed(4)}`,
     nome: "Localização atual",
@@ -281,6 +283,7 @@ export function calcularDeslocamento(
     "custoKmDeslocamento" | "velocidadeMediaUrbana"
   >
 ): ResultadoDeslocamento {
+  if (isAulaOnline({ local: localA }) || isAulaOnline({ local: localB })) { return { distanciaKm: 0, tempoMinutos: 0, duracaoMin: 0, custoEstimado: 0, mesmaAcademia: false } as any; }
   if (localA.id === localB.id) {
     return {
       distanciaKm: 0,

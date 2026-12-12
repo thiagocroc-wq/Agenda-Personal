@@ -167,7 +167,7 @@ function DonutRing3Status({
           {pctPago}%
         </span>
         <span className="mt-0.5 text-[10px] font-semibold text-ink-muted">
-          pago
+          recebido
         </span>
       </div>
     </div>
@@ -179,6 +179,8 @@ export function FinanceiroView() {
   const heroCarouselRef = useRef<HTMLDivElement | null>(null);
   const lancamentosRef = useRef<HTMLElement | null>(null);
   const [heroSlide, setHeroSlide] = useState<0 | 1>(0);
+  const premiumHeroCarouselRef = useRef<HTMLDivElement | null>(null);
+  const [premiumHeroSlide, setPremiumHeroSlide] = useState<0 | 1>(0);
 
   const [competenciaMes, setCompetenciaMes] = useState<string>(() =>
     getCompetenciaAtual()
@@ -325,6 +327,20 @@ export function FinanceiroView() {
     setHeroSlide(idx);
   }
 
+  function handlePremiumHeroScroll() {
+    const el = premiumHeroCarouselRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    setPremiumHeroSlide(idx >= 1 ? 1 : 0);
+  }
+
+  function scrollPremiumHeroTo(idx: 0 | 1) {
+    const el = premiumHeroCarouselRef.current;
+    if (!el) return;
+    el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
+    setPremiumHeroSlide(idx);
+  }
+
   function handleSelectFiltroEScroll(novoFiltro: FiltroFinanceiro) {
     setFiltro(novoFiltro);
     lancamentosRef.current?.scrollIntoView({
@@ -463,6 +479,300 @@ export function FinanceiroView() {
         </div>
       ) : subTab === "geral" ? (
         <div className="space-y-4">
+          {/* 1A. CARROSSEL SUPERIOR — EXCLUSIVO TEMA PREMIUM (2 SLIDES) */}
+          <div className="app-finance-premium-hero space-y-2">
+            {(() => {
+              const totalComp =
+                resumoMes.recebido + resumoMes.aReceber + resumoMes.emAtraso;
+              const pctPagoBar =
+                totalComp > 0 ? (resumoMes.recebido / totalComp) * 100 : 0;
+              const pctAVencerBar =
+                totalComp > 0 ? (resumoMes.aReceber / totalComp) * 100 : 0;
+              const pctAtrasoBar =
+                totalComp > 0 ? (resumoMes.emAtraso / totalComp) * 100 : 0;
+
+              const ringSize = 102;
+              const ringStroke = 5;
+              const ringRadius = (ringSize - ringStroke) / 2;
+              const ringCirc = 2 * Math.PI * ringRadius;
+              const lenPago = totalComp > 0 ? (resumoMes.recebido / totalComp) * ringCirc : 0;
+              const lenAVencer = totalComp > 0 ? (resumoMes.aReceber / totalComp) * ringCirc : 0;
+              const lenAtraso = totalComp > 0 ? (resumoMes.emAtraso / totalComp) * ringCirc : 0;
+
+              return (
+                <>
+                  <div
+                    ref={premiumHeroCarouselRef}
+                    onScroll={handlePremiumHeroScroll}
+                    className="flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    {/* SLIDE 1 — Branco Editorial refinado e simétrico (mesma altura h-[206px]) */}
+                    <div className="min-w-full h-[206px] snap-center rounded-3xl bg-white px-5 py-4 border border-zinc-200/80 shadow-[0_4px_18px_-6px_rgba(24,24,27,0.06)] flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <span className="block text-[10px] font-medium uppercase tracking-[0.07em] text-zinc-400">
+                              Previsto em {getMesNomeCapitalizado(competenciaMes)}
+                            </span>
+                            <p className="mt-1 text-[21px] font-semibold text-[#18181B] tracking-tight tabular-nums leading-none">
+                              {formatCurrency(resumoMes.faturamentoBruto)}
+                            </p>
+                          </div>
+
+                          <span className="shrink-0 rounded-full bg-[#141517] px-2.5 py-1 text-[10px] font-semibold text-white tabular-nums">
+                            {pctRecebidoMes}% recebido
+                          </span>
+                        </div>
+
+                        {/* Barra fina segmentada por status */}
+                        <div className="mt-3.5 flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-zinc-100">
+                          {pctPagoBar > 0 && (
+                            <div
+                              style={{ width: `${pctPagoBar}%` }}
+                              className="h-full rounded-full bg-[#16A34A] transition-all duration-500"
+                            />
+                          )}
+                          {pctAVencerBar > 0 && (
+                            <div
+                              style={{ width: `${pctAVencerBar}%` }}
+                              className="h-full rounded-full bg-[#D97706] transition-all duration-500"
+                            />
+                          )}
+                          {pctAtrasoBar > 0 && (
+                            <div
+                              style={{ width: `${pctAtrasoBar}%` }}
+                              className="h-full rounded-full bg-[#DC2626] transition-all duration-500"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Grade simétrica 2x2: coluna esquerda à esquerda, coluna direita à direita */}
+                      <div className="pt-3 border-t border-zinc-100 grid grid-cols-2 gap-x-4 gap-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("pagos")}
+                          className="text-left active:opacity-70 transition"
+                        >
+                          <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-zinc-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
+                            Recebido
+                          </span>
+                          <p className="mt-0.5 text-[13px] font-semibold text-[#15803D] tabular-nums leading-tight">
+                            {formatCurrency(resumoMes.recebido)}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("a_vencer")}
+                          className="text-right active:opacity-70 transition"
+                        >
+                          <span className="flex items-center justify-end gap-1.5 text-[10.5px] font-medium text-zinc-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
+                            A vencer
+                          </span>
+                          <p className="mt-0.5 text-[13px] font-semibold text-[#B45309] tabular-nums leading-tight">
+                            {formatCurrency(resumoMes.aReceber)}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("atraso")}
+                          className="text-left active:opacity-70 transition"
+                        >
+                          <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-zinc-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
+                            Em atraso
+                          </span>
+                          <p
+                            className={[
+                              "mt-0.5 text-[13px] font-semibold tabular-nums leading-tight",
+                              resumoMes.emAtraso > 0
+                                ? "text-[#DC2626]"
+                                : "text-zinc-400",
+                            ].join(" ")}
+                          >
+                            {formatCurrency(resumoMes.emAtraso)}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("todos")}
+                          className="text-right active:opacity-70 transition"
+                        >
+                          <span className="flex items-center justify-end gap-1.5 text-[10.5px] font-medium text-zinc-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#18181B]" />
+                            Líquido
+                          </span>
+                          <p className="mt-0.5 text-[13px] font-semibold text-[#18181B] tabular-nums leading-tight">
+                            {formatCurrency(
+                              Math.max(0, resumoMes.saldoLiquidoEstimado)
+                            )}
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* SLIDE 2 — Anel fino de composição + Líquido pós-rota */}
+                    <div className="min-w-full h-[206px] snap-center rounded-3xl bg-white p-4 border border-zinc-200/80 shadow-[0_4px_18px_-6px_rgba(24,24,27,0.06)] flex items-center gap-4">
+                      <div className="relative flex h-[102px] w-[102px] shrink-0 items-center justify-center">
+                        <svg
+                          width={ringSize}
+                          height={ringSize}
+                          viewBox={`0 0 ${ringSize} ${ringSize}`}
+                          className="-rotate-90"
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx={ringSize / 2}
+                            cy={ringSize / 2}
+                            r={ringRadius}
+                            fill="none"
+                            stroke="#E4E4E7"
+                            strokeWidth={ringStroke}
+                          />
+                          {lenPago > 0 && (
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={ringRadius}
+                              fill="none"
+                              stroke="#16A34A"
+                              strokeWidth={ringStroke}
+                              strokeDasharray={`${lenPago} ${ringCirc}`}
+                              strokeDashoffset={0}
+                            />
+                          )}
+                          {lenAVencer > 0 && (
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={ringRadius}
+                              fill="none"
+                              stroke="#D97706"
+                              strokeWidth={ringStroke}
+                              strokeDasharray={`${lenAVencer} ${ringCirc}`}
+                              strokeDashoffset={-lenPago}
+                            />
+                          )}
+                          {lenAtraso > 0 && (
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={ringRadius}
+                              fill="none"
+                              stroke="#DC2626"
+                              strokeWidth={ringStroke}
+                              strokeDasharray={`${lenAtraso} ${ringCirc}`}
+                              strokeDashoffset={-(lenPago + lenAVencer)}
+                            />
+                          )}
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                          <span className="text-base font-extrabold tabular-nums text-[#18181B] leading-none">
+                            {pctRecebidoMes}%
+                          </span>
+                          <span className="mt-0.5 text-[10px] font-medium text-zinc-500 leading-none">
+                            recebido
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("pagos")}
+                          className="flex w-full items-center justify-between gap-2 text-xs active:opacity-70 transition"
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-500">
+                            <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                            Recebido
+                          </span>
+                          <span className="font-bold tabular-nums text-[#18181B]">
+                            {formatCurrency(resumoMes.recebido)}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("a_vencer")}
+                          className="flex w-full items-center justify-between gap-2 text-xs active:opacity-70 transition"
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-500">
+                            <span className="h-2 w-2 rounded-full bg-[#D97706]" />
+                            A vencer
+                          </span>
+                          <span className="font-bold tabular-nums text-[#B45309]">
+                            {formatCurrency(resumoMes.aReceber)}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFiltroEScroll("atraso")}
+                          className="flex w-full items-center justify-between gap-2 text-xs active:opacity-70 transition"
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-500">
+                            <span className="h-2 w-2 rounded-full bg-[#DC2626]" />
+                            Em atraso
+                          </span>
+                          <span
+                            className={[
+                              "font-bold tabular-nums",
+                              resumoMes.emAtraso > 0
+                                ? "text-[#DC2626]"
+                                : "text-zinc-500",
+                            ].join(" ")}
+                          >
+                            {formatCurrency(resumoMes.emAtraso)}
+                          </span>
+                        </button>
+
+                        <div className="mt-1 rounded-xl bg-[#F5F6F8] border border-zinc-200/70 px-2.5 py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-zinc-600">
+                            Líquido pós-rota
+                          </span>
+                          <span className="font-extrabold tabular-nums text-[#18181B]">
+                            {formatCurrency(
+                              Math.max(0, resumoMes.saldoLiquidoEstimado)
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bolinhas indicadoras clicáveis (• •) */}
+                  <div className="flex items-center justify-center gap-1.5">
+                    {([0, 1] as const).map((idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => scrollPremiumHeroTo(idx)}
+                        aria-label={
+                          idx === 0
+                            ? "Ver resumo editorial do mês"
+                            : "Ver gráfico circular de composição"
+                        }
+                        className={[
+                          "h-1.5 rounded-full transition-all duration-300",
+                          premiumHeroSlide === idx
+                            ? "w-4 bg-[#141517]"
+                            : "w-1.5 bg-zinc-300 hover:bg-zinc-400",
+                        ].join(" ")}
+                      />
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+
+          {/* 1B. CARROSSEL SUPERIOR ORIGINAL (Clássico / Energia) */}
+          <div className="app-finance-classic-hero">
           {/* 1. CARROSSEL SUPERIOR COMPACTO (2 SLIDES COM ALTURA UNIFORME h-[172px]) */}
           <div className="space-y-2">
             <div
@@ -503,7 +813,7 @@ export function FinanceiroView() {
                   >
                     <span className="flex items-center gap-1.5 text-xs text-slate-600">
                       <span className="w-2 h-2 rounded-full bg-[#1C6B51]" />
-                      Pago
+                      Recebido
                     </span>
                     <p className="text-sm font-bold text-[#1C6B51] tabular-nums leading-snug">
                       {formatCurrency(resumoMes.recebido)}
@@ -575,7 +885,7 @@ export function FinanceiroView() {
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
                       <span className="h-2 w-2 rounded-full bg-[#1C6B51]" />
-                      Pago
+                      Recebido
                     </span>
                     <span className="font-bold tabular-nums text-forest">
                       {formatCurrency(resumoMes.recebido)}
@@ -638,6 +948,7 @@ export function FinanceiroView() {
               ))}
             </div>
           </div>
+          </div>
 
           {/* Carrossel de Gráficos (6 meses): Barras | Linha SVG */}
           <BarChart6Months
@@ -685,7 +996,7 @@ export function FinanceiroView() {
                   },
                   {
                     key: "pagos",
-                    label: "Pagos",
+                    label: "Recebidos",
                     count: contadoresFiltro.pagos,
                     badgeClass: "bg-[#E8F3EE] text-[#1C6B51]",
                   },
@@ -862,7 +1173,7 @@ export function FinanceiroView() {
                           </p>
                           <div className="mt-1 flex justify-end">
                             {isPago ? (
-                              <span className="rounded-full bg-[#E8F3EE] px-2 py-0.5 text-[10px] font-bold text-[#1C6B51]">
+                              <span className="text-[11px] font-semibold text-[#1C6B51]">
                                 Pago •{" "}
                                 {formatFormaPagamentoLabel(pag.formaPagamento)}
                               </span>
@@ -879,7 +1190,7 @@ export function FinanceiroView() {
                         </div>
                       </div>
 
-                      {/* Linha de ações em pílula: Lembrar / Cobrar / Marcar pago / Recibo */}
+                      {/* Linha de ações em pílula: Lembrar / Cobrar / Marcar recebido / Recibo */}
                       <div className="flex items-center justify-end gap-2 pt-2.5 border-t border-canvas">
                         {!isPago ? (
                           <>
@@ -892,7 +1203,7 @@ export function FinanceiroView() {
                                     modo: "lembrar",
                                   })
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#E8F3EE] px-3.5 text-xs font-bold text-[#1C6B51] hover:bg-[#D7ECE2] transition-colors"
+                                className="app-fin-btn-remind inline-flex h-8 items-center gap-1.5 rounded-full bg-[#E8F3EE] px-3.5 text-xs font-bold text-[#1C6B51] hover:bg-[#D7ECE2] transition-colors"
                               >
                                 <Bell className="h-3.5 w-3.5" />
                                 Lembrar
@@ -918,10 +1229,10 @@ export function FinanceiroView() {
                             <button
                               type="button"
                               onClick={() => setReceberTarget(pag)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1C6B51] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-hover transition-colors"
+                              className="app-fin-btn-pay inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1C6B51] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-hover transition-colors"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Marcar pago
+                              Marcar recebido
                             </button>
                           </>
                         ) : (

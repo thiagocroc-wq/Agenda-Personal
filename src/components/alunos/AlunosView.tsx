@@ -298,7 +298,7 @@ export function AlunosView() {
                         A vencer
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded-full bg-[#E8F3EE] px-2.5 py-0.5 text-[11px] font-bold text-[#1C6B51]">
+                      <span className="inline-flex items-center text-[11px] font-semibold text-[#1C6B51]">
                         {pag && isPago ? "Pago" : "Em dia"}
                       </span>
                     )}
@@ -328,11 +328,11 @@ export function AlunosView() {
       )}
 
       {/* Botão primário fixo + Novo aluno em Esmeralda (#1C6B51) */}
-      <div className="pointer-events-none fixed bottom-20 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 justify-end px-5">
+      <div className="pointer-events-none fixed bottom-24 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 justify-end px-5">
         <button
           type="button"
           onClick={openCreateAluno}
-          className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-emerald-brand px-5 text-sm font-semibold text-white shadow-hero transition-all hover:bg-emerald-hover active:scale-[0.98]"
+          className="app-aluno-fab pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-emerald-brand px-5 text-sm font-semibold text-white shadow-hero transition-all hover:bg-emerald-hover active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" strokeWidth={2.5} />
           Novo aluno

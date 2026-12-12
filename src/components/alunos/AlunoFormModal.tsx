@@ -1,4 +1,5 @@
 "use client";
+import { ONLINE_LOCAL_ID, ONLINE_LOCAL_LABEL, buildOnlineLocal, isOnlineLocalId } from "@/lib/online-mode";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -14,6 +15,7 @@ import {
   CalendarCheck2,
   AlertTriangle,
   SlidersHorizontal,
+  Video,
 } from "lucide-react";
 import {
   Aluno,
@@ -137,7 +139,7 @@ function gerarOpcoesEncaixeDetalhadas(params: {
 
   const locaisMap = new Map(locais.map((l) => [l.id, l]));
   const alunosMap = new Map(alunos.map((a) => [a.id, a]));
-  const localAlvo = locaisMap.get(localId);
+  const localAlvo = isOnlineLocalId(localId) ? buildOnlineLocal(locais[0]) : locaisMap.get(localId);
   if (!localAlvo) return [];
 
   const diasSemana = getWeekDays(new Date()).filter(
@@ -408,6 +410,7 @@ export function AlunoFormModal({
   const [whatsapp, setWhatsapp] = useState("");
   const [fotoUrl, setFotoUrl] = useState("");
   const [localPadraoId, setLocalPadraoId] = useState("");
+  const [linkAulaOnline, setLinkAulaOnline] = useState("");
   const [tipoPlano, setTipoPlano] = useState<TipoPlanoAluno>("mensalidade");
   const [valorPlano, setValorPlano] = useState("");
   const [aulasNoPacote, setAulasNoPacote] = useState("10");
@@ -511,6 +514,7 @@ export function AlunoFormModal({
       setCreditoDevolucaoDraft(formatCurrencyInput(aluno.creditoDevolucaoValor ?? 0));
       setCreditoDevolucaoEstimado(aluno.creditoDevolucaoValor ?? 0);
       setObservacoesGerais(aluno.observacoesGerais ?? "");
+      setLinkAulaOnline(aluno.linkAulaOnline ?? "");
     } else {
       setNome("");
       setWhatsapp("");
@@ -527,6 +531,7 @@ export function AlunoFormModal({
       setCreditoDevolucaoEstimado(0);
       setLiberarAulasFuturas(false);
       setObservacoesGerais("");
+      setLinkAulaOnline("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, aluno?.id]);
@@ -904,6 +909,7 @@ export function AlunoFormModal({
       creditosReposicao: aluno?.creditosReposicao ?? 0,
       status,
       observacoesGerais: observacoesGerais.trim() || undefined,
+      linkAulaOnline: isOnlineLocalId(localPadraoId) ? (linkAulaOnline.trim() || undefined) : undefined,
       creditoDevolucaoValor: creditoDevolucaoFinal,
       creditoDevolucaoDevolvidoEm: novoCreditoPendente
         ? undefined
@@ -934,6 +940,7 @@ export function AlunoFormModal({
               id: `aul-${now}-${slotIdx}-${week}`,
               alunoId: saved.id,
               localId: saved.localPadraoId,
+              linkAulaOnline: saved.linkAulaOnline,
               dataHoraInicio: addDays(baseDate, week * 7).toISOString(),
               duracaoMinutos: slot.duracaoMinutos,
               status: "agendada",
@@ -1048,38 +1055,100 @@ export function AlunoFormModal({
           </div>
 
           {/* Academia padrão + Novo local */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+          <div className="space-y-2.5">
+            <div className="space-y-1.5">
               <label className="text-xs font-semibold text-ink-secondary">
-                Academia padrão
+                Modalidade padrão
               </label>
-              <button
-                type="button"
-                onClick={() => setNovoLocalOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-brand hover:underline"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Novo local
-              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isOnlineLocalId(localPadraoId)) {
+                      setLocalPadraoId(locais[0]?.id ?? "");
+                      setSelectedSlotIds([]);
+                    }
+                  }}
+                  className={[
+                    "inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors border",
+                    !isOnlineLocalId(localPadraoId)
+                      ? "bg-mint-soft text-emerald-brand border-emerald-brand/40"
+                      : "bg-canvas text-ink-secondary border-transparent hover:bg-mint-soft/40",
+                  ].join(" ")}
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  Presencial
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalPadraoId(ONLINE_LOCAL_ID);
+                    setSelectedSlotIds([]);
+                  }}
+                  className={[
+                    "inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors border",
+                    isOnlineLocalId(localPadraoId)
+                      ? "bg-sky-50 text-sky-700 border-sky-300"
+                      : "bg-canvas text-ink-secondary border-transparent hover:bg-sky-50/60",
+                  ].join(" ")}
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Online
+                </button>
+              </div>
             </div>
-            <select
-              value={localPadraoId}
-              onChange={(e) => {
-                setLocalPadraoId(e.target.value);
-                setSelectedSlotIds([]);
-              }}
-              className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
-            >
-              <option value="">Selecione a academia...</option>
-              {locais.map((local) => (
-                <option key={local.id} value={local.id}>
-                  {local.nome}
-                </option>
-              ))}
-            </select>
+
+            {!isOnlineLocalId(localPadraoId) ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-ink-secondary">
+                    Academia padrão
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNovoLocalOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-brand hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Novo local
+                  </button>
+                </div>
+                <select
+                  value={localPadraoId}
+                  onChange={(e) => {
+                    setLocalPadraoId(e.target.value);
+                    setSelectedSlotIds([]);
+                  }}
+                  className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-emerald-brand/35"
+                >
+                  <option value="">Selecione a academia...</option>
+                  {locais.map((local) => (
+                    <option key={local.id} value={local.id}>
+                      {local.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink-secondary">
+                  Link fixo da chamada (opcional)
+                </label>
+                <input
+                  type="url"
+                  value={linkAulaOnline}
+                  onChange={(e) => setLinkAulaOnline(e.target.value)}
+                  placeholder="https://meet.google.com/... ou Zoom"
+                  className="w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+                />
+                <p className="text-[11px] text-ink-muted">
+                  Aulas online têm deslocamento zero e não entram na rota do mapa.
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* Tipo de plano */}
+                    {/* Tipo de plano */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-ink-secondary">
               Tipo de plano
@@ -1268,7 +1337,7 @@ export function AlunoFormModal({
                     type="button"
                     onClick={() => setScheduleMode("sugestoes")}
                     className={[
-                      "flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors",
+                      "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold leading-tight transition-colors",
                       scheduleMode === "sugestoes"
                         ? "bg-forest text-white shadow-sm"
                         : "text-ink-secondary hover:text-ink-primary",
@@ -1288,7 +1357,7 @@ export function AlunoFormModal({
                         : "text-ink-secondary hover:text-ink-primary",
                     ].join(" ")}
                   >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
                     Escolher Manualmente
                   </button>
                 </div>

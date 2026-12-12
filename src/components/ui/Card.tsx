@@ -9,9 +9,9 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const variantClasses: Record<CardVariant, string> = {
-  default: "bg-surface text-ink-primary shadow-card",
+  default: "app-card-surface bg-surface text-ink-primary shadow-card",
   hero: "app-hero-card bg-gradient-to-br from-forest to-emerald-brand text-white shadow-hero",
-  soft: "bg-mint-soft text-forest border border-mint-border/70",
+  soft: "bg-mint-soft text-forest border border-mint-border/75",
   warm: "bg-sand-warm text-amber-dark border border-sand-border/80",
 };
 
@@ -36,7 +36,9 @@ export function Card({
         "rounded-2xl transition-all duration-200",
         variantClasses[variant],
         paddingClasses[padding],
-        interactive ? "cursor-pointer hover:shadow-card-hover active:scale-[0.99]" : "",
+        interactive
+          ? "cursor-pointer hover:shadow-card-hover active:scale-[0.985]"
+          : "",
         className,
       ]
         .filter(Boolean)

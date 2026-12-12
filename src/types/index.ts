@@ -19,6 +19,7 @@ export interface Aluno {
   fotoUrl?: string;
   whatsapp: string;
   localPadraoId: string;
+  linkAulaOnline?: string;
   tipoPlano: TipoPlanoAluno;
   valorPlano: number;
   aulasNoPacote?: number;
@@ -44,6 +45,7 @@ export interface Aula {
   id: string;
   alunoId: string;
   localId: string;
+  linkAulaOnline?: string;
   dataHoraInicio: string; // ISO 8601 local/UTC string
   duracaoMinutos: number;
   status: StatusAula;

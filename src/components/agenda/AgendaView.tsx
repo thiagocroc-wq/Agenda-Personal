@@ -1,4 +1,5 @@
 "use client";
+import { ONLINE_LOCAL_ID, ONLINE_LOCAL_LABEL, buildOnlineLocal, isAulaOnline } from "@/lib/online-mode";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
@@ -95,35 +96,35 @@ const CHECKIN_OPTIONS: {
   label: string;
   description: string;
   icon: React.ReactNode;
-  variant: "primary" | "warm" | "ghost";
+  iconBg: string;
 }[] = [
   {
     status: "realizada",
     label: "Realizada",
     description: "Confirma presença e registra a aula como concluída",
     icon: <CheckCircle2 className="h-4 w-4" />,
-    variant: "primary",
-  },
-  {
-    status: "falta_cobrada",
-    label: "Falta do aluno (conta como dada)",
-    description: "Falta cobrada normalmente — não gera crédito de reposição",
-    icon: <AlertCircle className="h-4 w-4" />,
-    variant: "warm",
+    iconBg: "bg-emerald-50 text-emerald-600",
   },
   {
     status: "falta_repor",
     label: "Cancelar com direito a reposição",
     description: "Soma +1 crédito e abre sugestões de reposição",
     icon: <RefreshCw className="h-4 w-4" />,
-    variant: "warm",
+    iconBg: "bg-amber-50 text-amber-600",
+  },
+  {
+    status: "falta_cobrada",
+    label: "Falta do aluno (conta como dada)",
+    description: "Falta cobrada normalmente — não gera crédito",
+    icon: <AlertCircle className="h-4 w-4" />,
+    iconBg: "bg-rose-50 text-rose-600",
   },
   {
     status: "cancelada_personal",
     label: "Cancelada pelo personal",
     description: "Soma +1 crédito e abre sugestões de reposição",
     icon: <XCircle className="h-4 w-4" />,
-    variant: "ghost",
+    iconBg: "bg-slate-100 text-slate-600",
   },
 ];
 
@@ -767,21 +768,36 @@ export function AgendaView() {
 
       {/* Alerta do Radar de Atraso */}
       {alertaAtraso && (
-        <div className="rounded-2xl border border-amber-brand/40 bg-sand-warm p-4 shadow-card animate-slide-up space-y-3">
+        <div className="app-delay-alert-card rounded-2xl p-4 animate-slide-up space-y-3">
           <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-amber-brand shadow-sm">
+            <div className="flex items-start gap-3 min-w-0">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-700 ring-1 ring-amber-500/20">
                 <AlertTriangle className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-ink-primary">
-                  Possibilidade de atraso (~{alertaAtraso.atrasoMinutos} min)
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    Radar de trânsito
+                  </span>
+                  {alertaAtraso.simulado && (
+                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-ink-secondary ring-1 ring-black/5">
+                      Simulação
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-0.5 text-sm font-bold text-ink-primary tabular-nums">
+                  Atraso estimado de ~{alertaAtraso.atrasoMinutos} min
                 </h3>
-                <p className="mt-0.5 text-xs text-amber-dark leading-relaxed tabular-nums">
+                <p className="mt-0.5 text-xs text-ink-secondary leading-relaxed tabular-nums">
                   Chegada prevista às{" "}
-                  <strong>{alertaAtraso.horaPrevistaStr}</strong> na{" "}
-                  <strong>{alertaAtraso.aula.local?.nome ?? "academia"}</strong>{" "}
-                  (aula às {alertaAtraso.horaAulaStr}).
+                  <strong className="font-semibold text-ink-primary">
+                    {alertaAtraso.horaPrevistaStr}
+                  </strong>{" "}
+                  em{" "}
+                  <strong className="font-semibold text-ink-primary">
+                    {alertaAtraso.aula.local?.nome ?? "local da aula"}
+                  </strong>{" "}
+                  (início às {alertaAtraso.horaAulaStr}).
                 </p>
               </div>
             </div>
@@ -790,7 +806,7 @@ export function AgendaView() {
               type="button"
               onClick={() => setAlertaAtraso(null)}
               aria-label="Dispensar alerta de atraso"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface/80 text-ink-muted hover:text-ink-primary transition-colors"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/80 text-ink-muted hover:bg-white hover:text-ink-primary ring-1 ring-black/5 transition-colors"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -802,9 +818,9 @@ export function AgendaView() {
             fullWidth
             onClick={() => setAvisoAtrasoOpen(true)}
             leftIcon={<MessageCircle className="h-3.5 w-3.5" />}
-            className="bg-emerald-brand hover:bg-emerald-hover"
+            className="bg-emerald-brand hover:bg-emerald-hover rounded-xl shadow-sm"
           >
-            Avisar {alertaAtraso.aula.aluno?.nome.split(" ")[0] ?? "aluno"}?
+            Avisar {alertaAtraso.aula.aluno?.nome.split(" ")[0] ?? "aluno"} sobre o atraso
           </Button>
         </div>
       )}
@@ -816,7 +832,7 @@ export function AgendaView() {
       )}
 
       {/* Hero Card — Resumo do Dia */}
-      <Card variant="hero" padding="lg" className="rounded-3xl">
+      <Card variant="hero" padding="lg" className="rounded-3xl app-agenda-hero-default">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -994,6 +1010,198 @@ export function AgendaView() {
         </section>
       )}
 
+      {/* Resumo do dia com anel de progresso — exclusivo Tema Premium (Opção 3) */}
+      {viewMode !== "mes" && (() => {
+        const aulasDoDiaOrdenadas = [...aulasDoDia].sort(
+          (a, b) =>
+            new Date(a.dataHoraInicio).getTime() -
+            new Date(b.dataHoraInicio).getTime()
+        );
+        const totalAulas = aulasDoDiaOrdenadas.length;
+        const concluidasAulas = aulasDoDiaOrdenadas.filter(
+          (a) => a.status === "realizada"
+        ).length;
+        const onlineCount = aulasDoDiaOrdenadas.filter((a) =>
+          isAulaOnline({ localId: a.localId, local: a.local })
+        ).length;
+        const pct =
+          totalAulas > 0 ? Math.round((concluidasAulas / totalAulas) * 100) : 0;
+        const radius = 24;
+        const circumference = 2 * Math.PI * radius;
+        const dashOffset = circumference - (pct / 100) * circumference;
+
+        const agoraMs = Date.now();
+        const proximaAulaDia =
+          aulasDoDiaOrdenadas.find(
+            (a) =>
+              a.status === "agendada" &&
+              new Date(a.dataHoraInicio).getTime() + a.duracaoMinutos * 60_000 >=
+                agoraMs
+          ) ??
+          aulasDoDiaOrdenadas.find((a) => a.status === "agendada") ??
+          null;
+
+        const proximaOnline = proximaAulaDia
+          ? isAulaOnline({
+              localId: proximaAulaDia.localId,
+              local: proximaAulaDia.local,
+            })
+          : false;
+
+        return (
+          <div className="app-agenda-premium-summary">
+            <div className="app-premium-summary-card">
+              <div className="p-4 sm:p-5 space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A7238]">
+                        Resumo do dia
+                      </span>
+                      <span className="app-premium-pill-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                        <span
+                          className={[
+                            "h-1.5 w-1.5 rounded-full",
+                            isLiveTraffic
+                              ? "bg-emerald-600 animate-pulse"
+                              : emHorarioDePico
+                                ? "bg-amber-500"
+                                : "bg-emerald-600",
+                          ].join(" ")}
+                        />
+                        {tagTransitoAtual}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 text-base font-bold tracking-tight text-ink-primary capitalize">
+                      {formatHeroDatePtBR(selectedDateObj)}
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={checkingRadar}
+                    onClick={() => void executarRadarAtraso()}
+                    className="app-premium-pill-badge inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors hover:bg-white disabled:opacity-60"
+                  >
+                    <Navigation
+                      className={[
+                        "h-3 w-3 text-[#114232]",
+                        checkingRadar ? "animate-spin" : "",
+                      ].join(" ")}
+                    />
+                    {checkingRadar ? "Checando..." : "Trânsito"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-bold text-ink-primary tabular-nums">
+                      {concluidasAulas} de {totalAulas}{" "}
+                      {totalAulas === 1 ? "aula concluída" : "aulas concluídas"}
+                    </p>
+                    {proximaAulaDia ? (
+                      <p className="truncate text-xs text-ink-secondary">
+                        Próxima:{" "}
+                        <strong className="font-semibold text-ink-primary tabular-nums">
+                          {formatTime(proximaAulaDia.dataHoraInicio)}
+                        </strong>{" "}
+                        · {proximaAulaDia.aluno?.nome.split(" ")[0] ?? "Aluno"} (
+                        {proximaOnline
+                          ? "Online"
+                          : proximaAulaDia.local?.nome ?? "Presencial"}
+                        )
+                      </p>
+                    ) : (
+                      <p className="text-xs text-ink-secondary">
+                        {totalAulas === 0
+                          ? "Agenda livre para este dia."
+                          : "Todas as aulas do dia foram concluídas."}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+                    <svg
+                      className="h-16 w-16 -rotate-90"
+                      viewBox="0 0 60 60"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="30"
+                        cy="30"
+                        r={radius + 2}
+                        fill="none"
+                        strokeWidth="1"
+                        className="app-premium-ring-accent"
+                      />
+                      <circle
+                        cx="30"
+                        cy="30"
+                        r={radius}
+                        fill="none"
+                        strokeWidth="4.5"
+                        className="app-premium-ring-track"
+                      />
+                      <circle
+                        cx="30"
+                        cy="30"
+                        r={radius}
+                        fill="none"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={dashOffset}
+                        className="app-premium-ring-fill transition-all duration-300"
+                      />
+                    </svg>
+                    <span className="absolute text-xs font-extrabold tabular-nums text-[#114232]">
+                      {pct}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="app-premium-footer-bar flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5 tabular-nums">
+                  <span
+                    className={[
+                      "inline-flex items-center gap-1 font-semibold",
+                      resumoDia.acimaDaMeta ? "text-amber-700" : "text-ink-primary",
+                    ].join(" ")}
+                  >
+                    <Clock className="h-3.5 w-3.5 text-[#9A7238]" />
+                    {Number.isInteger(resumoDia.horasAulaDia)
+                      ? `${resumoDia.horasAulaDia}h`
+                      : `${resumoDia.horasAulaDia.toFixed(1).replace(".", ",")}h`}{" "}
+                    / {resumoDia.metaHorasDiarias}h meta
+                  </span>
+                  <span className="text-ink-muted">•</span>
+                  <span className="text-ink-secondary font-medium">
+                    {resumoDia.transitoMin} min desloc.
+                  </span>
+                  {onlineCount > 0 && (
+                    <>
+                      <span className="text-ink-muted">•</span>
+                      <span className="font-semibold text-sky-700">
+                        {onlineCount} online
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSimularAtraso}
+                  className="text-[11px] font-medium text-ink-secondary hover:text-ink-primary underline-offset-2 hover:underline"
+                >
+                  Simular atraso
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {viewMode === "mes" ? (
         <MonthCalendarView
           aulas={todasAulasDetalhadas}
@@ -1064,7 +1272,7 @@ export function AgendaView() {
             </div>
           </Card>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 app-timeline-track">
             {timelineItems.map((item, idx) => {
               // Procura a aula ativa imediatamente anterior na linha do tempo
               let prevAula: AulaDetalhada | null = null;
@@ -1126,8 +1334,12 @@ export function AgendaView() {
                 item.kind === "aula" &&
                 Boolean(item.aula.local);
 
+              const aulaAtualOnline = item.kind === "aula" && isAulaOnline({ localId: item.aula.localId, local: item.aula.local });
+              const aulaAnteriorOnline = prevAula ? isAulaOnline({ localId: prevAula.localId, local: prevAula.local }) : false;
               const estimativa =
                 showConnector &&
+                !aulaAtualOnline &&
+                !aulaAnteriorOnline &&
                 prevAula?.local &&
                 item.kind === "aula" &&
                 item.aula.local
@@ -1149,6 +1361,20 @@ export function AgendaView() {
                         : item.bloco.id
                   }
                 >
+                  <div
+                    className="app-timeline-item"
+                    data-timeline-state={
+                      item.kind === "aula"
+                        ? item.aula.status === "realizada"
+                          ? "done"
+                          : item.aula.status === "falta_repor" || item.aula.status === "cancelada_personal"
+                            ? "canceled"
+                            : item.aula.status === "falta_cobrada"
+                              ? "noshow"
+                              : "scheduled"
+                        : "block"
+                    }
+                  >
                   {sobrepostosMin > 0 && item.kind === "aula" ? (
                     <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-red-800 shadow-sm">
                       <div className="flex items-center gap-2 min-w-0">
@@ -1194,6 +1420,7 @@ export function AgendaView() {
                       onEditRotina={() => setSettingsOpen(true)}
                     />
                   )}
+                </div>
                 </React.Fragment>
               );
             })}
@@ -1233,6 +1460,7 @@ export function AgendaView() {
       {/* Bottom Sheet de Check-in com 1 toque */}
       <Modal
         open={Boolean(selectedAula)}
+        variant="sheet"
         onClose={() => setSelectedAula(null)}
         title={`Check-in · ${selectedAula?.aluno?.nome ?? "Aula"}`}
         subtitle={
@@ -1240,20 +1468,24 @@ export function AgendaView() {
             ? `${formatTime(selectedAula.dataHoraInicio)} – ${formatEndTime(
                 selectedAula.dataHoraInicio,
                 selectedAula.duracaoMinutos
-              )} · ${selectedAula.local?.nome ?? ""}`
+              )}${selectedAula.local?.nome ? ` · ${selectedAula.local.nome}` : ""}`
             : undefined
         }
       >
         {selectedAula && (
           <div className="space-y-4">
             {selectedAula.local && (
-              <div className="flex items-start gap-2.5 rounded-2xl bg-canvas p-3.5 text-xs text-ink-secondary">
+              <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200/70 bg-canvas/80 px-3.5 py-2.5 text-xs text-ink-secondary">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" />
-                <div>
-                  <p className="font-semibold text-ink-primary">
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink-primary truncate">
                     {selectedAula.local.nome}
                   </p>
-                  <p className="mt-0.5">{selectedAula.local.endereco}</p>
+                  {selectedAula.local.endereco && (
+                    <p className="mt-0.5 leading-snug text-[11px] text-ink-secondary">
+                      {selectedAula.local.endereco}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -1262,47 +1494,71 @@ export function AgendaView() {
               {CHECKIN_OPTIONS.map((option) => {
                 const isCurrent = selectedAula.status === option.status;
                 return (
-                  <Button
+                  <button
                     key={option.status}
-                    variant={isCurrent ? "secondary" : option.variant}
-                    size="md"
-                    fullWidth
+                    type="button"
                     onClick={() => handleCheckin(option.status)}
-                    leftIcon={option.icon}
-                    className="!justify-start text-left h-auto py-3 px-4"
+                    className={[
+                      "flex w-full items-start gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all active:scale-[0.99]",
+                      isCurrent
+                        ? "app-checkin-option-active shadow-sm"
+                        : "border-slate-200/80 bg-white hover:bg-canvas/70",
+                    ].join(" ")}
                   >
-                    <div className="min-w-0 flex-1 text-left">
-                      <span className="text-sm font-semibold leading-tight">
-                        {option.label}
-                        {isCurrent ? " (atual)" : ""}
-                      </span>
-                      <span className="text-[11px] font-normal opacity-80 mt-0.5">
+                    <span
+                      className={[
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
+                        option.iconBg,
+                      ].join(" ")}
+                    >
+                      {option.icon}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="block text-sm font-semibold leading-snug text-ink-primary">
+                          {option.label}
+                        </span>
+                        {isCurrent && (
+                          <span className="app-checkin-badge-active shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold">
+                            Atual
+                          </span>
+                        )}
+                      </div>
+                      <span className="mt-0.5 block text-xs leading-snug text-ink-secondary">
                         {option.description}
                       </span>
                     </div>
-                  </Button>
+                  </button>
                 );
               })}
-            </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-canvas">
-              {selectedAula.status !== "agendada" ? (
+              {selectedAula.status !== "agendada" && (
                 <button
                   type="button"
                   onClick={() => handleCheckin("agendada")}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-canvas px-2 text-xs font-semibold text-ink-secondary hover:bg-mint-soft hover:text-forest"
+                  className="flex w-full items-start gap-3 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 text-left transition-all hover:bg-canvas/70 active:scale-[0.99]"
                 >
-                  <Clock className="h-3.5 w-3.5" />
-                  Voltar para agendada
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                    <Clock className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold leading-snug text-ink-primary">
+                      Voltar para agendada
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-ink-secondary">
+                      Desfaz o check-in e retorna a aula para pendente
+                    </span>
+                  </div>
                 </button>
-              ) : (
-                <span />
               )}
+            </div>
 
+            <div className="border-t border-slate-200/80 pt-3">
               <button
                 type="button"
                 onClick={handleDeleteAula}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-sand-warm px-2 text-xs font-semibold text-amber-dark hover:bg-sand-warm/80"
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 active:scale-[0.99]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Excluir aula

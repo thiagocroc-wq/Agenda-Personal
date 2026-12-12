@@ -12,12 +12,12 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-forest text-white hover:bg-emerald-brand active:bg-forest-deep shadow-sm",
+    "bg-forest text-white hover:bg-emerald-brand active:bg-forest-deep active:scale-[0.98] shadow-sm",
   secondary:
-    "bg-mint-soft text-emerald-brand border border-emerald-brand/25 hover:bg-mint-soft/80 active:scale-[0.99]",
-  warm: "bg-sand-warm text-amber-brand border border-sand-border hover:bg-sand-warm/80 active:scale-[0.99]",
+    "bg-mint-soft text-emerald-brand border border-emerald-brand/20 hover:bg-mint-soft/80 active:scale-[0.98]",
+  warm: "bg-sand-warm text-amber-brand border border-sand-border hover:bg-sand-warm/80 active:scale-[0.98]",
   ghost:
-    "bg-transparent text-ink-secondary hover:bg-canvas active:bg-canvas/80",
+    "bg-transparent text-ink-secondary hover:bg-canvas active:bg-canvas/80 active:scale-[0.98]",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -40,7 +40,7 @@ export function Button({
     <button
       type={type}
       className={[
-        "inline-flex items-center justify-center font-semibold tracking-tight transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-brand/40",
+        "inline-flex items-center justify-center font-semibold tracking-tight transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-brand/35",
         variantClasses[variant],
         sizeClasses[size],
         fullWidth ? "w-full" : "",
